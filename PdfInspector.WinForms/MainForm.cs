@@ -43,7 +43,6 @@ namespace PdfInspector.WinForms
         private ListBox _childrenList = default!;
         private TreeView _outlineTree = default!;
 
-
         public MainForm()
         {
             InitializeComponent();
@@ -82,6 +81,19 @@ namespace PdfInspector.WinForms
 
             // PropertyGrid on the right, resizable via SplitContainer
             _props = new PropertyGrid { Dock = DockStyle.Fill, HelpVisible = true };
+            
+            _props.PropertyValueChanged += (_, __) =>
+            {
+                // If ParentId changed, update ParentName
+                if (_props.SelectedObject is RectEntity r && !string.IsNullOrEmpty(r.ParentId))
+                {
+                    r.ParentName = _overlay.GetSectionById(r.ParentId!)?.Name;
+                }
+                else if (_props.SelectedObject is RectEntity r2) r2.ParentName = null;
+                _overlay.Invalidate();
+                RebuildChildrenList();
+                RebuildOutlineTree();
+            };
 
             _split = new SplitContainer
             {
@@ -125,9 +137,11 @@ namespace PdfInspector.WinForms
             {
                 if (e.Node?.Tag is RectEntity r)
                 {
-                    // center view not supported via PdfiumViewer, but we can select it in overlay
-                    // Not exposing selection setter now; could add a method to OverlayControl to select by Id.
+                    // select on canvas and, if element, set active section
+                    _overlay.SelectById(r.Id, ensureActiveSectionForElements: true);
                     _props.SelectedObject = r;
+                    RefreshSectionPicker(); // reflect any active-section change
+                    _overlay.Invalidate();
                 }
             };
 
@@ -371,8 +385,8 @@ namespace PdfInspector.WinForms
             }
 
             // == Modes ==
-            _rbSections = new RadioButton { Text = "Sections", AutoSize = true };
-            _rbElements = new RadioButton { Text = "Elements", AutoSize = true, Checked = true };
+            _rbSections = new RadioButton { Text = "Sections", AutoSize = true, Checked = true };
+            _rbElements = new RadioButton { Text = "Elements", AutoSize = true};
             _rbSections.CheckedChanged += (_, __) => { if (_rbSections.Checked) _overlay.SetMode(OverlayControl.EditorMode.Sections); };
             _rbElements.CheckedChanged += (_, __) => { if (_rbElements.Checked) _overlay.SetMode(OverlayControl.EditorMode.Elements); };
 
@@ -413,6 +427,7 @@ namespace PdfInspector.WinForms
 
             // Fit selector
             _fitCombo = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 110 };
+            top.Controls.Add(_tbZoomPct);
             _fitCombo.Items.AddRange(new object[] { "Fit Width", "Fit Height", "Fit Best" });
             _fitCombo.SelectedIndex = 0;
             _fitCombo.SelectedIndexChanged += (_, __) =>
@@ -442,76 +457,28 @@ namespace PdfInspector.WinForms
             var lblSect = new Label { Text = "Section:", AutoSize = true, Padding = new Padding(12, 6, 4, 0) };
             var lblPage = new Label { Text = "Page:", AutoSize = true, Padding = new Padding(12, 6, 4, 0) };
             var lblZoom = new Label { Text = "Fit:", AutoSize = true, Padding = new Padding(12, 6, 4, 0) };
+            _tbZoomPct = new TextBox
+            {
+                Width = 64,
+                ReadOnly = true,
+                TabStop = false,
+                TextAlign = HorizontalAlignment.Center,
+                Text = "FitWidth"
+            };
 
             Control[] all = {
-        lblMode, _rbSections, _rbElements, orphanChk,
-        lblSect, _sectionPicker,
-        lblPage, _btnFirst, _btnPrev, _tbPage, _lblTotal, _btnNext, _btnLast,
-        lblZoom, _fitCombo,
-        themeLbl, themeCombo
-    };
+                lblMode, _rbSections, _rbElements, orphanChk,
+                lblSect, _sectionPicker,
+                lblPage, _btnFirst, _btnPrev, _tbPage, _lblTotal, _btnNext, _btnLast,
+                lblZoom, _fitCombo,
+                themeLbl, themeCombo
+            };
             foreach (var c in all) { Tight(c); top.Controls.Add(c); }
 
             return top;
         }
 
-
         // ---------- File actions ----------
-
-        private void OpenBtn_ClickOld(object? sender, EventArgs e)
-        {
-            using var ofd = new OpenFileDialog { Filter = "PDF files|*.pdf" };
-            if (ofd.ShowDialog() == DialogResult.OK)
-            {
-                _doc?.Dispose();
-                _doc = PdfDocument.Load(ofd.FileName);
-                _renderer.Load(_doc);
-                _renderer.Page = 0;
-                _overlay.SetDocument(_doc);
-                RefreshPageUi();
-                RefreshSectionPicker();
-                RebuildOutlineTree();
-                RebuildChildrenList();
-
-                _overlay.Focus();
-            }
-        }
-
-        private void LoadTpl_ClickOld(object? sender, EventArgs e)
-        {
-            using var ofd = new OpenFileDialog { Filter = "Template JSON|*.json" };
-            if (ofd.ShowDialog() == DialogResult.OK)
-            {
-                var json = File.ReadAllText(ofd.FileName);
-                _template = JsonSerializer.Deserialize<TemplateModel>(json, new JsonSerializerOptions
-                {
-                    PropertyNameCaseInsensitive = true,
-                    ReadCommentHandling = JsonCommentHandling.Skip,
-                    AllowTrailingCommas = true
-                }) ?? new TemplateModel();
-
-                _overlay.SetTemplate(_template);
-                RefreshSectionPicker();
-                RebuildOutlineTree();
-                RebuildChildrenList();
-
-                _overlay.Focus();
-            }
-        }
-
-        private void SaveTpl_ClickOld(object? sender, EventArgs e)
-        {
-            using var sfd = new SaveFileDialog { Filter = "Template JSON|*.json", FileName = "template.json" };
-            if (sfd.ShowDialog() == DialogResult.OK)
-            {
-                var json = JsonSerializer.Serialize(_template, new JsonSerializerOptions { WriteIndented = true });
-                File.WriteAllText(sfd.FileName, json);
-            }
-            RefreshSectionPicker();
-            RebuildOutlineTree();
-            RebuildChildrenList();
-
-        }
 
         private void OpenPdfMenu_Click()
         {
@@ -523,6 +490,10 @@ namespace PdfInspector.WinForms
             _renderer.Load(_doc);
             _renderer.Page = 0;
             _overlay.SetDocument(_doc);
+
+            // Start fresh unless user loads a template
+            _template = new TemplateModel();
+            _overlay.SetTemplate(_template);
 
             RefreshPageUi();
             RefreshSectionPicker();
@@ -577,9 +548,10 @@ namespace PdfInspector.WinForms
             _btnLast.Enabled = pdfLoaded && _doc != null && _renderer.Page < (_doc?.PageCount ?? 1) - 1;
             _tbPage.Enabled = pdfLoaded;
             _fitCombo.Enabled = pdfLoaded;
+
+            _overlay.SetMode(OverlayControl.EditorMode.Sections);
             // themeCombo etc. can always be enabled (pure UI), or tie them too if you prefer
         }
-
 
         // ---------- Navigation / Zoom ----------
 
@@ -613,13 +585,14 @@ namespace PdfInspector.WinForms
 
         private void UpdateZoomUi()
         {
-            if (_renderer.ZoomMode == PdfViewerZoomMode.FitBest)
-                _tbZoomPct.Text = $"{Math.Round(_renderer.Zoom * 100)}%";
-            else
+            if (_tbZoomPct == null) return;
+
+            _tbZoomPct.Text = _renderer.ZoomMode switch
             {
-                // Show an approximate effective zoom for Fit modes
-                _tbZoomPct.Text = "Fit";
-            }
+                PdfViewerZoomMode.FitWidth => "FitWidth",
+                PdfViewerZoomMode.FitHeight => "FitHeight",
+                _ => "FitBest"
+            };
         }
 
         private void RefreshSectionPicker()
@@ -703,7 +676,8 @@ namespace PdfInspector.WinForms
             var sections = all.Where(x => x.Type == RectType.Section).OrderBy(x => x.Name).ToList();
             foreach (var s in sections)
             {
-                var node = new TreeNode($"Section: {s.Name}") { Tag = s };
+                //var node = new TreeNode($"Section: {s.Name}") { Tag = s };
+                var node = new TreeNode($"{s.Type}: {s.Name}") { Tag = s };
                 var kids = all.Where(x => x.ParentId == s.Id)
                               .OrderBy(x => x.Type).ThenBy(x => x.Name);
                 foreach (var k in kids)

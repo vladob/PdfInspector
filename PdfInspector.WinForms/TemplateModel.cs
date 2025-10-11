@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+Ôªøusing System.Collections.Generic;
 using System.ComponentModel;
 using System.Text.Json.Serialization;
 
@@ -7,6 +7,8 @@ namespace PdfInspector.WinForms
     public class TemplateModel
     {
         // 1-based page index -> list of entities
+        public int MinimalHeightNewItem { get; set; } = 8;
+        public int MinimalWidthNewItem { get; set; } = 8;
         public Dictionary<int, List<RectEntity>> Pages { get; set; } = new();
 
         public List<RectEntity> ForPage(int page)
@@ -22,7 +24,7 @@ namespace PdfInspector.WinForms
 
     public enum RectType
     {
-        // Parent ìcontainersî
+        // Parent ‚Äúcontainers‚Äù
         Section,
         Table,
 
@@ -83,6 +85,9 @@ namespace PdfInspector.WinForms
         [System.Text.Json.Serialization.JsonIgnore]
         public string? ParentName { get; set; }
 
+        [System.ComponentModel.Browsable(false)]
+        [System.Text.Json.Serialization.JsonIgnore]
+        public bool BrandNew { get; set; } = true;
 
         public RectProps Props { get; set; } = new RectProps();
 

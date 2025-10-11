@@ -61,7 +61,8 @@ namespace PdfInspector.WinForms
                 // Elements mode: if we have sections and orphan elements are not allowed,
                 // auto-select the last edited/created section (or the first one)
                 var secs = GetSectionsOnCurrentPage();
-                if (!AllowOrphanElements && secs.Count > 0)
+//                if (!AllowOrphanElements && secs.Count > 0)
+                if (secs.Count > 0)
                 {
                     var pick = secs.FirstOrDefault(s => s.Id == _lastEditedSectionId) ?? secs.First();
                     SetActiveSection(pick.Id);
@@ -69,7 +70,6 @@ namespace PdfInspector.WinForms
             }
             Invalidate();
         }
-
 
         private List<RectEntity> EditableSetOnPage(int page)
         {
@@ -125,7 +125,8 @@ namespace PdfInspector.WinForms
         public List<RectEntity> GetSectionsOnCurrentPage()
         {
             var page = _renderer.Page + 1;
-            return _template.ForPage(page).Where(r => r.Type == RectType.Section).OrderBy(r => r.Name).ToList();
+            var sec = _template.ForPage(page).Where(r => r.Type == RectType.Section).OrderBy(r => r.Name).ToList();
+            return sec;
         }
 
         public void SetActiveSection(string? sectionId)
@@ -140,6 +141,26 @@ namespace PdfInspector.WinForms
                     _selectionIds.Clear(); _primary = null; SelectionChanged?.Invoke(null);
                 }
             }
+            Invalidate();
+        }
+
+        // Select programmatically (for outline)
+        public void SelectById(string id, bool ensureActiveSectionForElements = true)
+        {
+            var r = FindByIdOnCurrentPage(id);
+            if (r == null) return;
+
+            // If Elements mode & strict, switch active section to the item's parent
+            if (Mode == EditorMode.Elements && ensureActiveSectionForElements && !AllowOrphanElements)
+            {
+                if (r.Type != RectType.Section && !string.IsNullOrEmpty(r.ParentId))
+                    SetActiveSection(r.ParentId);
+            }
+
+            _selectionIds.Clear();
+            _selectionIds.Add(id);
+            _primary = r;
+            SelectionChanged?.Invoke(_primary);
             Invalidate();
         }
 
@@ -220,6 +241,7 @@ namespace PdfInspector.WinForms
                 return;
             }
 
+            // Clicking an existing rect → select + start drag/resize
             if (hitRect != null)
             {
                 if (Mode == EditorMode.Sections && hitRect.Type == RectType.Section)
@@ -367,6 +389,20 @@ namespace PdfInspector.WinForms
 
                 // Round all selected to integers
                 foreach (var r in SelectedEntities) RoundToInt(r);
+
+                if (_primary.BrandNew && (_primary.Width < _template.MinimalWidthNewItem || _primary.Height < _template.MinimalHeightNewItem))
+                {
+                    // Tiny new rect → delete
+                    var master = MasterListForCurrentPage();
+                    master.RemoveAll(r => r.Id == _primary.Id);
+                    _selectionIds.Clear(); _primary = null;
+                    SelectionChanged?.Invoke(null);
+                }
+                else if (_primary.BrandNew)
+                {
+                    // First time edit → clear flag
+                    _primary.BrandNew = false;
+                }
 
                 // Auto-parent only in Elements mode (Sections mode edits containers)
                 if (Mode == EditorMode.Elements)
