@@ -145,7 +145,7 @@ namespace PdfInspector.WinForms
         }
 
         // Select programmatically (for outline)
-        public void SelectById(string id, bool ensureActiveSectionForElements = true)
+        public void SelectByIdOld(string id, bool ensureActiveSectionForElements = true)
         {
             var r = FindByIdOnCurrentPage(id);
             if (r == null) return;
@@ -163,6 +163,28 @@ namespace PdfInspector.WinForms
             SelectionChanged?.Invoke(_primary);
             Invalidate();
         }
+
+        public void SelectById(string id, bool ensureActiveSectionForElements = true)
+        {
+            var r = FindByIdOnCurrentPage(id);
+            if (r == null) return;
+
+            if (Mode == EditorMode.Elements && ensureActiveSectionForElements)
+            {
+                if (r.Type == RectType.Section)
+                    SetActiveSection(r.Id);
+                else if (!string.IsNullOrEmpty(r.ParentId))
+                    SetActiveSection(r.ParentId);
+                // if r.ParentId is null (orphan), leave ActiveSection as-is
+            }
+
+            _selectionIds.Clear();
+            _selectionIds.Add(id);
+            _primary = r;
+            SelectionChanged?.Invoke(_primary);
+            Invalidate();
+        }
+
 
         // ------------ Input ---------------------------------------------------
 
@@ -198,7 +220,8 @@ namespace PdfInspector.WinForms
                 {
                     var copy = CloneRect(r);
                     OffsetAndRound(copy, 6, -6);
-                    EnsureUniqueName(master, copy);
+                    // EnsureUniqueName(master, copy);
+                    EnsureUniqueNameScoped(master, copy);
                     master.Add(copy);
                     copies.Add(copy);
                 }
@@ -323,7 +346,8 @@ namespace PdfInspector.WinForms
 
 
             var master = MasterListForCurrentPage();
-            EnsureUniqueName(master, rNew);
+            // EnsureUniqueName(master, rNew);
+            EnsureUniqueNameScoped(master, rNew);
             if (Mode == EditorMode.Elements && ActiveSectionId != null)
                 rNew.ParentId = ActiveSectionId;
             master.Add(rNew);
@@ -467,7 +491,7 @@ namespace PdfInspector.WinForms
                 using var thin = new Pen(Color.Gray, 1f) { DashStyle = System.Drawing.Drawing2D.DashStyle.Dash };
                 e.Graphics.DrawRectangle(thin, rect);
                 using var font = new Font(FontFamily.GenericSansSerif, 8f);
-                e.Graphics.DrawString($"Section: {sec.Name}", font, Brushes.DimGray, rect.Left + 3, rect.Top + 3);
+                //e.Graphics.DrawString($"Section: {sec.Name}", font, Brushes.DimGray, rect.Left + 3, rect.Top + 3);
             }
 
             // 2) Dim outside active section (if any)
@@ -518,10 +542,10 @@ namespace PdfInspector.WinForms
             using var fill = new SolidBrush(Color.FromArgb(selected ? 64 : 36, fillCol));
             g.FillRectangle(fill, rect);
             g.DrawRectangle(strokePen, rect);
-
+/*
             using var font = new Font(FontFamily.GenericSansSerif, 8f);
             g.DrawString($"{r.Type}: {r.Name}", font, Brushes.Black, rect.Left + 3, rect.Top + 3);
-
+*/
             if (drawHandles) DrawHandles(g, rect);
         }
 
@@ -741,6 +765,35 @@ namespace PdfInspector.WinForms
                 candidate = $"{baseName}_{++i}";
             r.Name = candidate;
         }
+
+        private void EnsureUniqueNameScoped(List<RectEntity> pageList, RectEntity r)
+        {
+            // Sections: unique among sections on this page
+            if (r.Type == RectType.Section)
+            {
+                string baseName = string.IsNullOrWhiteSpace(r.Name) ? "Section" : r.Name.Trim();
+                string candidate = baseName; int i = 1;
+                while (pageList.Any(x => !ReferenceEquals(x, r) && x.Type == RectType.Section &&
+                                         string.Equals(x.Name, candidate, StringComparison.OrdinalIgnoreCase)))
+                    candidate = $"{baseName}_{++i}";
+                r.Name = candidate;
+                return;
+            }
+
+            // Inside a Table: unique among siblings with the SAME ParentId (columns/headers)
+            // Inside a Section: unique among siblings with the SAME ParentId (placeholders/values)
+            string baseName2 = string.IsNullOrWhiteSpace(r.Name) ? r.Type.ToString() : r.Name.Trim();
+            string parentId = r.ParentId ?? "__PAGE__ORPHANS__";
+            string candidate2 = baseName2; int j = 1;
+
+            while (pageList.Any(x => !ReferenceEquals(x, r) &&
+                                     (x.ParentId ?? "__PAGE__ORPHANS__") == parentId &&
+                                     string.Equals(x.Name, candidate2, StringComparison.OrdinalIgnoreCase)))
+                candidate2 = $"{baseName2}_{++j}";
+
+            r.Name = candidate2;
+        }
+
 
         private void AutoAssignParents()
         {
