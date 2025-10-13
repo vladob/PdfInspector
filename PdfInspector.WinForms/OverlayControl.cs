@@ -359,6 +359,19 @@ namespace PdfInspector.WinForms
 
 
                     ApplyDragResize(target, start, _activeHandle, _dragStartScreen, e.Location);
+
+                    // Keep new elements inside the active section while drawing
+                    if (Mode == EditorMode.Elements)
+                    {
+                        var activeSec = GetActiveSection();
+                        // BrandNew == true means we're in the very first draw/resize after creation
+                        if (activeSec != null && target.BrandNew)
+                        {
+                            ClampToSection(target, activeSec);
+                        }
+                    }
+
+
                 }
 
                 TemplateChanged?.Invoke();
@@ -628,11 +641,12 @@ namespace PdfInspector.WinForms
                 target.Top = start.Top + dyPdf;
                 target.Bottom = start.Bottom + dyPdf;
 
-                // Clamp to active section if strict
-                if (Mode == EditorMode.Elements && !AllowOrphanElements && !string.IsNullOrEmpty(ActiveSectionId))
+                // Keep items inside the active section while moving a group
+                if (Mode == EditorMode.Elements && !string.IsNullOrEmpty(ActiveSectionId))
                 {
-                    var sec = FindByIdOnCurrentPage(ActiveSectionId!);
-                    if (sec != null) ClampToSection(target, sec);
+                    var sec = GetSectionById(ActiveSectionId!);
+                    if (sec != null && (target.ParentId == sec.Id || target.BrandNew))
+                        ClampToSection(target, sec);
                 }
             }
         }
@@ -664,11 +678,16 @@ namespace PdfInspector.WinForms
             target.Bottom = Math.Min(B, T);
             target.Top = Math.Max(B, T);
 
-            // Clamp to active section if strict
-            if (Mode == EditorMode.Elements && !AllowOrphanElements && !string.IsNullOrEmpty(ActiveSectionId))
+            // Keep items inside the active section while editing (resize or move)
+            if (Mode == EditorMode.Elements && !string.IsNullOrEmpty(ActiveSectionId))
             {
-                var sec = FindByIdOnCurrentPage(ActiveSectionId!);
-                if (sec != null) ClampToSection(target, sec);
+                var sec = GetSectionById(ActiveSectionId!);
+                if (sec != null)
+                {
+                    // Clamp if this is the section’s child, or it’s a brand-new element being created
+                    if (target.ParentId == sec.Id || target.BrandNew)
+                        ClampToSection(target, sec);
+                }
             }
 
         }
@@ -853,5 +872,18 @@ namespace PdfInspector.WinForms
             return _template.ForPage(page).FirstOrDefault(x => x.Id == id && x.Type == RectType.Section);
         }
 
+        private static PdfRect ClampPointToSection(PdfRect pt, RectEntity sec)
+        {
+            // Treat pt as a point stored in PdfRect.Left/Bottom
+            float x = Math.Min(Math.Max(pt.Left, sec.Left), sec.Right);
+            float y = Math.Min(Math.Max(pt.Bottom, sec.Bottom), sec.Top);
+            return new PdfRect { Left = x, Right = x, Bottom = y, Top = y };
+        }
+
+        private RectEntity? GetActiveSection()
+        {
+            if (string.IsNullOrEmpty(ActiveSectionId)) return null;
+            return FindByIdOnCurrentPage(ActiveSectionId!);
+        }
     }
 }
