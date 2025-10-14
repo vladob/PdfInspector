@@ -52,8 +52,8 @@ namespace PdfInspector.WinForms
             renderer.Resize += (_, __) => overlay.Invalidate();
             renderer.MouseWheel += (_, __) => overlay.Invalidate(); // some builds only fire Wheel
 
-            overlay.SelectionChanged += OnOverlaySelectionChanged;
-            overlay.TemplateChanged += OnOverlayTemplateChanged;
+            overlay.SelectionChanged += OnOverlay_SelectionChanged;
+            overlay.TemplateChanged += OnOverlay_TemplateChanged;
 
             rbSections.CheckedChanged += (_, __) => { if (rbSections.Checked) overlay.SetMode(OverlayControl.EditorMode.Sections); };
             rbElements.CheckedChanged += (_, __) => { if (rbElements.Checked) overlay.SetMode(OverlayControl.EditorMode.Elements); };
@@ -73,7 +73,7 @@ namespace PdfInspector.WinForms
             AnchorServices.GetCurrentPageItems = () => overlay.GetAllOnCurrentPage();
         }
 
-        private void OnPropertyValueChanged(object s, PropertyValueChangedEventArgs e)
+        private void OnProperty_ValueChanged(object s, PropertyValueChangedEventArgs e)
         {
             // If ParentId changed, update ParentName
             if (props.SelectedObject is RectEntity r && !string.IsNullOrEmpty(r.ParentId))
@@ -86,7 +86,7 @@ namespace PdfInspector.WinForms
             RebuildOutlineTree(selectId: (props.SelectedObject as RectEntity)?.Id, ensureVisible: true);
         }
 
-        private void OnOverlaySelectionChanged(RectEntity? sel)
+        private void OnOverlay_SelectionChanged(RectEntity? sel)
         {
             _lastSelectedId = sel?.Id;
 
@@ -103,13 +103,13 @@ namespace PdfInspector.WinForms
             RebuildChildrenList();
         }
 
-        private void OnOverlayTemplateChanged()
+        private void OnOverlay_TemplateChanged()
         {
             RebuildChildrenList();
             RebuildOutlineTree(selectId: (props.SelectedObject as RectEntity)?.Id, ensureVisible: true);
         }
 
-        private void OnNodeMouseDoubleClick(object sender, TreeNodeMouseClickEventArgs e)
+        private void OnNode_MouseDoubleClick(object sender, TreeNodeMouseClickEventArgs e)
         {
             {
                 if (e.Node?.Tag is RectEntity r)
@@ -131,14 +131,14 @@ namespace PdfInspector.WinForms
             }
         }
 
-        private void OnOrphanChkChanged(object sender, EventArgs e)
+        private void OnOrphanChk_Changed(object sender, EventArgs e)
         {
             overlay.AllowOrphanElements = orphanChk.Checked;
             if (!orphanChk.Checked && overlay.Mode == OverlayControl.EditorMode.Elements)
                 overlay.SetMode(OverlayControl.EditorMode.Elements);
         }
 
-        private void fitComboSelectedIndexChanged(object sender, EventArgs e)
+        private void OnFitCombo_SelectedIndexChanged(object sender, EventArgs e)
         {
             switch (fitCombo.SelectedIndex)
             {
@@ -149,7 +149,7 @@ namespace PdfInspector.WinForms
             UpdateZoomUi();
         }
 
-        private void OnThemeComboChanged(object sender, EventArgs e)
+        private void OnThemeCombo_Changed(object sender, EventArgs e)
         {
             overlay.CurrentTheme = Enum.Parse<OverlayControl.Theme>((string)themeCombo.SelectedItem!);
             overlay.Invalidate();
@@ -159,6 +159,8 @@ namespace PdfInspector.WinForms
         {
             using var ofd = new OpenFileDialog { Filter = "PDF files|*.pdf" };
             if (ofd.ShowDialog() != DialogResult.OK) return;
+
+            fitCombo.SelectedIndex = 0; // FitHeight
 
             doc?.Dispose();
             doc = PdfDocument.Load(ofd.FileName);
@@ -204,6 +206,11 @@ namespace PdfInspector.WinForms
             System.IO.File.WriteAllText(sfd.FileName, json);
         }
 
+        private void OnNumericZoomPct_ValueChanged(object sender, EventArgs e)
+        {
+            renderer.Zoom = (double)numericZoomPct.Value / 100.0;
+        }
+
         private void CloseApp(object sender, EventArgs e)
         {
             Close();
@@ -223,10 +230,10 @@ namespace PdfInspector.WinForms
             rbElements.Enabled = pdfLoaded;
             //sectionPicker.Enabled = pdfLoaded;   // will still be disabled if no sections exist
             btnFirst.Enabled = pdfLoaded && doc != null && renderer.Page > 0;
-            btnPrev.Enabled  = pdfLoaded && doc != null && renderer.Page > 0;
-            btnNext.Enabled  = pdfLoaded && doc != null && renderer.Page < (doc?.PageCount ?? 1) - 1;
-            btnLast.Enabled  = pdfLoaded && doc != null && renderer.Page < (doc?.PageCount ?? 1) - 1;
-            tbPage.Enabled   = pdfLoaded;
+            btnPrev.Enabled = pdfLoaded && doc != null && renderer.Page > 0;
+            btnNext.Enabled = pdfLoaded && doc != null && renderer.Page < (doc?.PageCount ?? 1) - 1;
+            btnLast.Enabled = pdfLoaded && doc != null && renderer.Page < (doc?.PageCount ?? 1) - 1;
+            tbPage.Enabled = pdfLoaded;
             fitCombo.Enabled = pdfLoaded;
 
             overlay.SetMode(OverlayControl.EditorMode.Sections);
@@ -262,14 +269,17 @@ namespace PdfInspector.WinForms
 
         private void UpdateZoomUi()
         {
-            if (tbZoomPct == null) return;
+            if (numericZoomPct == null) return;
 
+
+            /*
             tbZoomPct.Text = renderer.ZoomMode switch
             {
                 PdfViewerZoomMode.FitWidth => "FitWidth",
                 PdfViewerZoomMode.FitHeight => "FitHeight",
                 _ => "FitBest"
             };
+            */
         }
 
         private void RebuildChildrenList()

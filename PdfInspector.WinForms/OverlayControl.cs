@@ -1,4 +1,5 @@
 ﻿using iText.Layout.Element;
+using iText.Layout.Renderer;
 using PdfiumViewer;
 using System;
 using System.Collections.Generic;
@@ -803,7 +804,7 @@ namespace PdfInspector.WinForms
             return _template.ForPage(page); // the actual backing list used by painting
         }
 
-        private Rectangle GetPageBoundsOnScreen()
+        private Rectangle GetPageBoundsOnScreenOld()
         {
             var pageSize = _renderer.Document!.PageSizes[_renderer.Page];
 
@@ -829,7 +830,38 @@ namespace PdfInspector.WinForms
             offsetX += disp.X;                       // disp.X/Y are typically <= 0
             offsetY += disp.Y;
 
-            return new Rectangle(offsetX, offsetY, renderW, renderH);
+            return new Rectangle(offsetX, 0, renderW, renderH);
+        }
+
+        private Rectangle GetPageBoundsOnScreen()
+        {
+            var pageSize = _renderer.Document!.PageSizes[_renderer.Page];
+
+            double scale = _renderer.ZoomMode switch
+            {
+                PdfViewerZoomMode.FitWidth => _renderer.ClientSize.Width / pageSize.Width,
+                PdfViewerZoomMode.FitHeight => _renderer.ClientSize.Height / pageSize.Height,
+                PdfViewerZoomMode.FitBest => Math.Min(
+                    _renderer.ClientSize.Width / pageSize.Width,
+                    _renderer.ClientSize.Height / pageSize.Height),
+                _ => 1.0
+            };
+
+            scale = _renderer.Zoom * scale;
+
+            int renderW = (int)Math.Round(pageSize.Width * scale);
+            int renderH = (int)Math.Round(pageSize.Height * scale);
+
+            // center when the page is smaller than the viewport on an axis
+            int offsetX = Math.Max(0, (_renderer.ClientSize.Width - renderW) / 2);
+            int offsetY = Math.Max(0, (_renderer.ClientSize.Height - renderH) / 2);
+
+            // CRITICAL: adjust for internal scroll. DisplayRectangle.Location is negative when scrolled.
+            var disp = _renderer.DisplayRectangle;   // Size is the virtual (scrollable) size
+            offsetX = Math.Max(disp.X, offsetX);
+            offsetY = Math.Max(disp.Y, offsetY);
+
+            return new Rectangle(offsetX, 0, renderW, renderH);
         }
 
 

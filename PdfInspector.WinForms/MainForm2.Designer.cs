@@ -53,7 +53,7 @@ namespace PdfInspector.WinForms
             btnLast = new Button();
             lblZoom = new Label();
             fitCombo = new ComboBox();
-            tbZoomPct = new TextBox();
+            numericZoomPct = new NumericUpDown();
             lblTheme = new Label();
             themeCombo = new ComboBox();
             split = new SplitContainer();
@@ -66,6 +66,7 @@ namespace PdfInspector.WinForms
             treeOutline = new TreeView();
             Menu.SuspendLayout();
             Toolbar.SuspendLayout();
+            ((System.ComponentModel.ISupportInitialize)numericZoomPct).BeginInit();
             ((System.ComponentModel.ISupportInitialize)split).BeginInit();
             split.Panel2.SuspendLayout();
             split.SuspendLayout();
@@ -97,20 +98,20 @@ namespace PdfInspector.WinForms
             // miOpenPdf
             // 
             miOpenPdf.Name = "miOpenPdf";
-            miOpenPdf.Size = new Size(180, 22);
+            miOpenPdf.Size = new Size(160, 22);
             miOpenPdf.Text = "Open PDF...";
             miOpenPdf.Click += OpenPdfMenu_Click;
             // 
             // toolStripSeparator1
             // 
             toolStripSeparator1.Name = "toolStripSeparator1";
-            toolStripSeparator1.Size = new Size(177, 6);
+            toolStripSeparator1.Size = new Size(157, 6);
             // 
             // miLoadTpl
             // 
             miLoadTpl.Enabled = false;
             miLoadTpl.Name = "miLoadTpl";
-            miLoadTpl.Size = new Size(180, 22);
+            miLoadTpl.Size = new Size(160, 22);
             miLoadTpl.Text = "Load Template...";
             miLoadTpl.Click += LoadTplMenu_Click;
             // 
@@ -118,19 +119,19 @@ namespace PdfInspector.WinForms
             // 
             miSaveTpl.Enabled = false;
             miSaveTpl.Name = "miSaveTpl";
-            miSaveTpl.Size = new Size(180, 22);
+            miSaveTpl.Size = new Size(160, 22);
             miSaveTpl.Text = "Save Template...";
             miSaveTpl.Click += SaveTplMenu_Click;
             // 
             // toolStripSeparator2
             // 
             toolStripSeparator2.Name = "toolStripSeparator2";
-            toolStripSeparator2.Size = new Size(177, 6);
+            toolStripSeparator2.Size = new Size(157, 6);
             // 
             // miExit
             // 
             miExit.Name = "miExit";
-            miExit.Size = new Size(180, 22);
+            miExit.Size = new Size(160, 22);
             miExit.Text = "Exit";
             miExit.Click += CloseApp;
             // 
@@ -151,7 +152,7 @@ namespace PdfInspector.WinForms
             Toolbar.Controls.Add(btnLast);
             Toolbar.Controls.Add(lblZoom);
             Toolbar.Controls.Add(fitCombo);
-            Toolbar.Controls.Add(tbZoomPct);
+            Toolbar.Controls.Add(numericZoomPct);
             Toolbar.Controls.Add(lblTheme);
             Toolbar.Controls.Add(themeCombo);
             Toolbar.Dock = DockStyle.Top;
@@ -211,7 +212,7 @@ namespace PdfInspector.WinForms
             orphanChk.TabIndex = 2;
             orphanChk.Text = "Allow orphans";
             orphanChk.UseVisualStyleBackColor = true;
-            orphanChk.CheckedChanged += OnOrphanChkChanged;
+            orphanChk.CheckedChanged += OnOrphanChk_Changed;
             // 
             // lblPage
             // 
@@ -300,26 +301,30 @@ namespace PdfInspector.WinForms
             // 
             fitCombo.DropDownStyle = ComboBoxStyle.DropDownList;
             fitCombo.FormattingEnabled = true;
-            fitCombo.Items.AddRange(new object[] { "Fit Width", "Fit Height" });
+            fitCombo.Items.AddRange(new object[] { "Fit Height", "Fit Width" });
             fitCombo.Location = new Point(647, 8);
             fitCombo.Margin = new Padding(3, 4, 3, 3);
             fitCombo.Name = "fitCombo";
             fitCombo.Size = new Size(100, 23);
             fitCombo.TabIndex = 12;
-            fitCombo.SelectedIndexChanged += fitComboSelectedIndexChanged;
+            fitCombo.SelectedIndexChanged += OnFitCombo_SelectedIndexChanged;
             // 
-            // tbZoomPct
+            // numericZoomPct
             // 
-            tbZoomPct.Location = new Point(756, 7);
-            tbZoomPct.Margin = new Padding(6, 3, 3, 3);
-            tbZoomPct.Name = "tbZoomPct";
-            tbZoomPct.Size = new Size(39, 23);
-            tbZoomPct.TabIndex = 16;
+            numericZoomPct.Increment = new decimal(new int[] { 10, 0, 0, 0 });
+            numericZoomPct.Location = new Point(753, 7);
+            numericZoomPct.Maximum = new decimal(new int[] { 200, 0, 0, 0 });
+            numericZoomPct.Minimum = new decimal(new int[] { 20, 0, 0, 0 });
+            numericZoomPct.Name = "numericZoomPct";
+            numericZoomPct.Size = new Size(52, 23);
+            numericZoomPct.TabIndex = 16;
+            numericZoomPct.Value = new decimal(new int[] { 100, 0, 0, 0 });
+            numericZoomPct.ValueChanged += OnNumericZoomPct_ValueChanged;
             // 
             // lblTheme
             // 
             lblTheme.AutoSize = true;
-            lblTheme.Location = new Point(801, 6);
+            lblTheme.Location = new Point(811, 6);
             lblTheme.Margin = new Padding(3, 2, 3, 0);
             lblTheme.Name = "lblTheme";
             lblTheme.Padding = new Padding(4, 6, 4, 0);
@@ -331,12 +336,12 @@ namespace PdfInspector.WinForms
             // 
             themeCombo.DropDownStyle = ComboBoxStyle.DropDownList;
             themeCombo.FormattingEnabled = true;
-            themeCombo.Location = new Point(861, 8);
+            themeCombo.Location = new Point(871, 8);
             themeCombo.Margin = new Padding(3, 4, 3, 3);
             themeCombo.Name = "themeCombo";
             themeCombo.Size = new Size(100, 23);
             themeCombo.TabIndex = 14;
-            themeCombo.SelectedIndexChanged += OnThemeComboChanged;
+            themeCombo.SelectedIndexChanged += OnThemeCombo_Changed;
             // 
             // split
             // 
@@ -378,7 +383,7 @@ namespace PdfInspector.WinForms
             props.Name = "props";
             props.Size = new Size(457, 350);
             props.TabIndex = 0;
-            props.PropertyValueChanged += OnPropertyValueChanged;
+            props.PropertyValueChanged += OnProperty_ValueChanged;
             // 
             // tabs
             // 
@@ -433,7 +438,7 @@ namespace PdfInspector.WinForms
             treeOutline.ShowNodeToolTips = true;
             treeOutline.Size = new Size(441, 172);
             treeOutline.TabIndex = 0;
-            treeOutline.NodeMouseDoubleClick += OnNodeMouseDoubleClick;
+            treeOutline.NodeMouseDoubleClick += OnNode_MouseDoubleClick;
             // 
             // MainForm2
             // 
@@ -450,6 +455,7 @@ namespace PdfInspector.WinForms
             Menu.PerformLayout();
             Toolbar.ResumeLayout(false);
             Toolbar.PerformLayout();
+            ((System.ComponentModel.ISupportInitialize)numericZoomPct).EndInit();
             split.Panel2.ResumeLayout(false);
             ((System.ComponentModel.ISupportInitialize)split).EndInit();
             split.ResumeLayout(false);
@@ -482,7 +488,6 @@ namespace PdfInspector.WinForms
         private Label lblPage;
         private Button btnFirst;
         private Button btnPrev;
-        private TextBox tbPage;
         private Label lblTotal;
         private Button btnNext;
         private Button btnLast;
@@ -498,6 +503,7 @@ namespace PdfInspector.WinForms
         private TabPage tabOutline;
         private ListBox lstChildren;
         private TreeView treeOutline;
-        private TextBox tbZoomPct;
+        private TextBox tbPage;
+        private NumericUpDown numericZoomPct;
     }
 }
