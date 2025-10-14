@@ -145,25 +145,6 @@ namespace PdfInspector.WinForms
         }
 
         // Select programmatically (for outline)
-        public void SelectByIdOld(string id, bool ensureActiveSectionForElements = true)
-        {
-            var r = FindByIdOnCurrentPage(id);
-            if (r == null) return;
-
-            // If Elements mode & strict, switch active section to the item's parent
-            if (Mode == EditorMode.Elements && ensureActiveSectionForElements && !AllowOrphanElements)
-            {
-                if (r.Type != RectType.Section && !string.IsNullOrEmpty(r.ParentId))
-                    SetActiveSection(r.ParentId);
-            }
-
-            _selectionIds.Clear();
-            _selectionIds.Add(id);
-            _primary = r;
-            SelectionChanged?.Invoke(_primary);
-            Invalidate();
-        }
-
         public void SelectById(string id, bool ensureActiveSectionForElements = true)
         {
             var r = FindByIdOnCurrentPage(id);
@@ -184,7 +165,6 @@ namespace PdfInspector.WinForms
             SelectionChanged?.Invoke(_primary);
             Invalidate();
         }
-
 
         // ------------ Input ---------------------------------------------------
 
@@ -731,9 +711,9 @@ namespace PdfInspector.WinForms
                     Justification = r.Props.Justification,
                     Regex = r.Props.Regex,
                     ParseType = r.Props.ParseType,
-                    ColumnIndex = r.Props.ColumnIndex,
-                    AnchoredTo = r.Props.AnchoredTo,
-                    Baseline = r.Props.Baseline
+                    ColumnIndex = r.Props.ColumnIndex
+//                    AnchoredTo = r.Props.AnchoredTo,
+//                    Baseline = r.Props.Baseline
                 }
             };
 
@@ -745,8 +725,7 @@ namespace PdfInspector.WinForms
             r.Right = (float)Math.Round(r.Right);
             r.Top = (float)Math.Round(r.Top);
             r.Bottom = (float)Math.Round(r.Bottom);
-            if (r.Props.Baseline.HasValue)
-                r.Props.Baseline = (float)Math.Round(r.Props.Baseline.Value);
+            // if (r.Props.Baseline.HasValue) r.Props.Baseline = (float)Math.Round(r.Props.Baseline.Value);
         }
 
         private static void OffsetAndRound(RectEntity r, int dx, int dy)
@@ -754,16 +733,6 @@ namespace PdfInspector.WinForms
             r.Left += dx; r.Right += dx;
             r.Top += dy; r.Bottom += dy;
             RoundToInt(r);
-        }
-
-        private void EnsureUniqueName(List<RectEntity> list, RectEntity r)
-        {
-            string baseName = string.IsNullOrWhiteSpace(r.Name) ? r.Type.ToString() : r.Name.Trim();
-            string candidate = baseName;
-            int i = 1;
-            while (list.Any(x => !ReferenceEquals(x, r) && string.Equals(x.Name, candidate, StringComparison.OrdinalIgnoreCase)))
-                candidate = $"{baseName}_{++i}";
-            r.Name = candidate;
         }
 
         private void EnsureUniqueNameScoped(List<RectEntity> pageList, RectEntity r)
@@ -794,7 +763,6 @@ namespace PdfInspector.WinForms
             r.Name = candidate2;
         }
 
-
         private void AutoAssignParents()
         {
             var page = _renderer.Page + 1;
@@ -821,7 +789,6 @@ namespace PdfInspector.WinForms
             }
         }
 
-
         // ------------ Mapping helpers (page bounds) --------------------------
 
         private RectEntity? FindByIdOnCurrentPage(string id)
@@ -836,27 +803,31 @@ namespace PdfInspector.WinForms
             return _template.ForPage(page); // the actual backing list used by painting
         }
 
-
         private Rectangle GetPageBoundsOnScreen()
         {
-            var pageSize = _renderer.Document!.PageSizes[_renderer.Page]; // PDF points
+            var pageSize = _renderer.Document!.PageSizes[_renderer.Page];
 
             double scale = _renderer.ZoomMode switch
             {
                 PdfViewerZoomMode.FitWidth => _renderer.ClientSize.Width / pageSize.Width,
                 PdfViewerZoomMode.FitHeight => _renderer.ClientSize.Height / pageSize.Height,
                 PdfViewerZoomMode.FitBest => Math.Min(
-                                                   _renderer.ClientSize.Width / pageSize.Width,
-                                                   _renderer.ClientSize.Height / pageSize.Height),
+                    _renderer.ClientSize.Width / pageSize.Width,
+                    _renderer.ClientSize.Height / pageSize.Height),
                 _ => 1.0
             };
 
             int renderW = (int)Math.Round(pageSize.Width * scale);
             int renderH = (int)Math.Round(pageSize.Height * scale);
 
-            // center inside the renderer client area
+            // center when the page is smaller than the viewport on an axis
             int offsetX = Math.Max(0, (_renderer.ClientSize.Width - renderW) / 2);
             int offsetY = Math.Max(0, (_renderer.ClientSize.Height - renderH) / 2);
+
+            // CRITICAL: adjust for internal scroll. DisplayRectangle.Location is negative when scrolled.
+            var disp = _renderer.DisplayRectangle;   // Size is the virtual (scrollable) size
+            offsetX += disp.X;                       // disp.X/Y are typically <= 0
+            offsetY += disp.Y;
 
             return new Rectangle(offsetX, offsetY, renderW, renderH);
         }
@@ -938,5 +909,14 @@ namespace PdfInspector.WinForms
             if (string.IsNullOrEmpty(ActiveSectionId)) return null;
             return FindByIdOnCurrentPage(ActiveSectionId!);
         }
+
+        /*
+        // Win32 scroll read (PdfRenderer manages its own scrollbars)
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern int GetScrollPos(IntPtr hWnd, int nBar);
+
+        private const int SB_HORZ = 0;
+        private const int SB_VERT = 1;
+        */
     }
 }

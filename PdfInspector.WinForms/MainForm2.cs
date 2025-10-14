@@ -1,0 +1,420 @@
+﻿using iText.Layout.Renderer;
+using PdfiumViewer;
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Data;
+using System.Drawing;
+using System.Linq;
+using System.Text;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+
+namespace PdfInspector.WinForms
+{
+    public partial class MainForm2 : Form
+    {
+        private PdfRenderer renderer;
+        private OverlayControl overlay;
+        private PdfDocument? doc;
+        private TemplateModel template = new();
+
+        private string? _lastSelectedId;
+
+        public MainForm2()
+        {
+            InitializeComponent();
+            InitializeAditionalComponents();
+            KeyPreview = true;
+        }
+
+        private void InitializeAditionalComponents()
+        {
+            renderer = new PdfRenderer
+            {
+                Dock = DockStyle.Fill,
+                BackColor = Color.Gray,
+                Page = 0,
+                ZoomMode = PdfViewerZoomMode.FitBest
+            };
+
+            overlay = new OverlayControl(renderer)
+            {
+                Dock = DockStyle.Fill,
+                Margin = Padding.Empty
+            };
+
+            split.Panel1.Controls.Add(renderer);
+            renderer.Controls.Add(overlay);
+            overlay.BringToFront();
+
+            renderer.Scroll += (_, __) => overlay.Invalidate(); // keep overlay in sync, maybe unnecesary since we parent it
+            renderer.Resize += (_, __) => overlay.Invalidate();
+            renderer.MouseWheel += (_, __) => overlay.Invalidate(); // some builds only fire Wheel
+
+            overlay.SelectionChanged += OnOverlaySelectionChanged;
+            overlay.TemplateChanged += OnOverlayTemplateChanged;
+
+            rbSections.CheckedChanged += (_, __) => { if (rbSections.Checked) overlay.SetMode(OverlayControl.EditorMode.Sections); };
+            rbElements.CheckedChanged += (_, __) => { if (rbElements.Checked) overlay.SetMode(OverlayControl.EditorMode.Elements); };
+
+            btnFirst.Click += (_, __) => SetPage(0);
+            btnPrev.Click += (_, __) => { if (doc != null) SetPage(Math.Max(0, renderer.Page - 1)); };
+            btnNext.Click += (_, __) => { if (doc != null) SetPage(Math.Min(doc.PageCount - 1, renderer.Page + 1)); };
+            btnLast.Click += (_, __) => { if (doc != null) SetPage(doc.PageCount - 1); };
+            tbPage.KeyDown += (s, e) =>
+            {
+                if (e.KeyCode == Keys.Enter && doc != null && int.TryParse(tbPage.Text, out var p))
+                    SetPage(Math.Clamp(p - 1, 0, doc.PageCount - 1));
+            };
+
+            miExit = new ToolStripMenuItem("E&xit", null, (_, __) => Close());
+
+            AnchorServices.GetCurrentPageItems = () => overlay.GetAllOnCurrentPage();
+        }
+
+        private void OnPropertyValueChanged(object s, PropertyValueChangedEventArgs e)
+        {
+            // If ParentId changed, update ParentName
+            if (props.SelectedObject is RectEntity r && !string.IsNullOrEmpty(r.ParentId))
+            {
+                r.ParentName = overlay.GetSectionById(r.ParentId!)?.Name;
+            }
+            else if (props.SelectedObject is RectEntity r2) r2.ParentName = null;
+            overlay.Invalidate();
+            RebuildChildrenList();
+            RebuildOutlineTree(selectId: (props.SelectedObject as RectEntity)?.Id, ensureVisible: true);
+        }
+
+        private void OnOverlaySelectionChanged(RectEntity? sel)
+        {
+            _lastSelectedId = sel?.Id;
+
+            if (sel != null)
+            {
+                sel.Props.Owner = sel;  // <-- critical for AnchorConverter
+
+                sel.ParentName = !string.IsNullOrEmpty(sel.ParentId)
+                    ? overlay.GetSectionById(sel.ParentId!)?.Name
+                    : null;
+            }
+
+            props.SelectedObject = sel;
+            RebuildChildrenList();
+        }
+
+        private void OnOverlayTemplateChanged()
+        {
+            RebuildChildrenList();
+            RebuildOutlineTree(selectId: (props.SelectedObject as RectEntity)?.Id, ensureVisible: true);
+        }
+
+        private void OnNodeMouseDoubleClick(object sender, TreeNodeMouseClickEventArgs e)
+        {
+            {
+                if (e.Node?.Tag is RectEntity r)
+                {
+                    // Ensure we’re in Elements mode so dimming/selection behaves as intended
+                    if (!rbElements.Checked)
+                    {
+                        rbElements.Checked = true; // triggers SetMode(Elements) via handler
+                    }
+
+                    // Select on canvas and (if element) activate its parent section
+                    overlay.SelectById(r.Id, ensureActiveSectionForElements: true);
+
+                    // Update property grid and section picker UI
+                    props.SelectedObject = r;
+                    //RefreshSectionPicker();   // reflects possibly changed ActiveSection
+                    overlay.Invalidate();
+                }
+            }
+        }
+
+        private void OnOrphanChkChanged(object sender, EventArgs e)
+        {
+            overlay.AllowOrphanElements = orphanChk.Checked;
+            if (!orphanChk.Checked && overlay.Mode == OverlayControl.EditorMode.Elements)
+                overlay.SetMode(OverlayControl.EditorMode.Elements);
+        }
+
+        private void fitComboSelectedIndexChanged(object sender, EventArgs e)
+        {
+            switch (fitCombo.SelectedIndex)
+            {
+                case 0: renderer.ZoomMode = PdfViewerZoomMode.FitHeight; break;
+                case 1: renderer.ZoomMode = PdfViewerZoomMode.FitWidth; break;
+                default: renderer.ZoomMode = PdfViewerZoomMode.FitHeight; break;
+            }
+            UpdateZoomUi();
+        }
+
+        private void OnThemeComboChanged(object sender, EventArgs e)
+        {
+            overlay.CurrentTheme = Enum.Parse<OverlayControl.Theme>((string)themeCombo.SelectedItem!);
+            overlay.Invalidate();
+        }
+
+        private void OpenPdfMenu_Click(object sender, EventArgs e)
+        {
+            using var ofd = new OpenFileDialog { Filter = "PDF files|*.pdf" };
+            if (ofd.ShowDialog() != DialogResult.OK) return;
+
+            doc?.Dispose();
+            doc = PdfDocument.Load(ofd.FileName);
+            renderer.Load(doc);
+            renderer.Page = 0;
+            overlay.SetDocument(doc);
+
+            // Start fresh unless user loads a template
+            template = new TemplateModel();
+            overlay.SetTemplate(template);
+
+            RefreshPageUi();
+            //RefreshSectionPicker();
+            //            RebuildOutlineTree();
+            RebuildOutlineTree(selectId: (props.SelectedObject as RectEntity)?.Id, ensureVisible: true);
+            RebuildChildrenList();
+            UpdateUiEnabled(true);     // enable toolbar now that a PDF is loaded
+            overlay.Focus();
+        }
+
+        private void LoadTplMenu_Click(object sender, EventArgs e)
+        {
+            using var ofd = new OpenFileDialog { Filter = "Template JSON|*.json" };
+            if (ofd.ShowDialog() != DialogResult.OK) return;
+
+            var json = System.IO.File.ReadAllText(ofd.FileName);
+            template = TemplateSerializer.LoadAuto(json);   // NEW: loads Preferred or Current
+
+            overlay.SetTemplate(template);
+            //RefreshSectionPicker();
+            RebuildOutlineTree(selectId: (props.SelectedObject as RectEntity)?.Id, ensureVisible: true);
+            RebuildChildrenList();
+            overlay.Focus();
+        }
+
+        private void SaveTplMenu_Click(object sender, EventArgs e)
+        {
+            using var sfd = new SaveFileDialog { Filter = "Template JSON|*.json", FileName = "template.json" };
+            if (sfd.ShowDialog() != DialogResult.OK) return;
+
+            // NEW: save hierarchical + enum names
+            var json = TemplateSerializer.ToPreferredJson(template);
+            System.IO.File.WriteAllText(sfd.FileName, json);
+        }
+
+        private void CloseApp(object sender, EventArgs e)
+        {
+            Close();
+        }
+
+
+
+        private void UpdateUiEnabled(bool pdfLoaded)
+        {
+            // Menu: allow Open always; others only when PDF is loaded (your choice)
+            miOpenPdf.Enabled = true;
+            miLoadTpl.Enabled = pdfLoaded;
+            miSaveTpl.Enabled = pdfLoaded;
+
+            // Toolbar groups
+            rbSections.Enabled = pdfLoaded;
+            rbElements.Enabled = pdfLoaded;
+            //sectionPicker.Enabled = pdfLoaded;   // will still be disabled if no sections exist
+            btnFirst.Enabled = pdfLoaded && doc != null && renderer.Page > 0;
+            btnPrev.Enabled  = pdfLoaded && doc != null && renderer.Page > 0;
+            btnNext.Enabled  = pdfLoaded && doc != null && renderer.Page < (doc?.PageCount ?? 1) - 1;
+            btnLast.Enabled  = pdfLoaded && doc != null && renderer.Page < (doc?.PageCount ?? 1) - 1;
+            tbPage.Enabled   = pdfLoaded;
+            fitCombo.Enabled = pdfLoaded;
+
+            overlay.SetMode(OverlayControl.EditorMode.Sections);
+            // themeCombo etc. can always be enabled (pure UI), or tie them too if you prefer
+        }
+
+        private void SetPage(int zeroBased)
+        {
+            if (doc == null) return;
+            zeroBased = Math.Clamp(zeroBased, 0, doc.PageCount - 1);
+            renderer.Page = zeroBased;
+            RefreshPageUi();
+            RebuildOutlineTree(selectId: (props.SelectedObject as RectEntity)?.Id, ensureVisible: true);
+            RebuildChildrenList();
+
+            overlay.Invalidate();
+        }
+
+        private void RefreshPageUi()
+        {
+            if (doc == null)
+            {
+                tbPage.Text = "1"; lblTotal.Text = "of 0";
+                btnFirst.Enabled = btnPrev.Enabled = btnNext.Enabled = btnLast.Enabled = false;
+                return;
+            }
+            tbPage.Text = (renderer.Page + 1).ToString();
+            lblTotal.Text = $"of {doc.PageCount}";
+            btnFirst.Enabled = btnPrev.Enabled = renderer.Page > 0;
+            btnNext.Enabled = btnLast.Enabled = renderer.Page < doc.PageCount - 1;
+            UpdateZoomUi();
+        }
+
+        private void UpdateZoomUi()
+        {
+            if (tbZoomPct == null) return;
+
+            tbZoomPct.Text = renderer.ZoomMode switch
+            {
+                PdfViewerZoomMode.FitWidth => "FitWidth",
+                PdfViewerZoomMode.FitHeight => "FitHeight",
+                _ => "FitBest"
+            };
+        }
+
+        private void RebuildChildrenList()
+        {
+            if (lstChildren == null) return;
+            lstChildren.BeginUpdate();
+            lstChildren.Items.Clear();
+
+            var sel = props.SelectedObject as RectEntity;
+            if (sel != null && sel.Type == RectType.Section)
+            {
+                var all = overlay.GetAllOnCurrentPage();
+                var kids = all.Where(x => x.ParentId == sel.Id).OrderBy(x => x.Type).ThenBy(x => x.Name);
+                foreach (var k in kids)
+                    lstChildren.Items.Add($"{k.Type}: {k.Name}  [{Math.Round(k.Left)},{Math.Round(k.Bottom)} - {Math.Round(k.Right)},{Math.Round(k.Top)}]");
+            }
+            else
+            {
+                lstChildren.Items.Add("(Select a Section to see its children)");
+            }
+
+            lstChildren.EndUpdate();
+        }
+
+        private void RebuildOutlineTree(string? selectId = null, bool ensureVisible = false)
+        {
+            if (treeOutline == null) return;
+
+            // Capture state before rebuild
+            var expanded = CaptureExpandedNodeKeys(treeOutline);
+            var prevSelectedId = selectId ?? (treeOutline.SelectedNode?.Tag as RectEntity)?.Id;
+            var prevTopKey = treeOutline.TopNode?.Name;
+
+            treeOutline.BeginUpdate();
+            treeOutline.Nodes.Clear();
+
+            var all = overlay.GetAllOnCurrentPage();
+
+            // Sections (top-level)
+            var sections = all.Where(x => x.Type == RectType.Section)
+                              .OrderByDescending(x => x.Top).ThenBy(x => x.Left)
+                              .ToList();
+
+            foreach (var s in sections)
+            {
+                var secNode = new TreeNode($"{s.Type}: {s.Name}") { Tag = s, Name = NodeKeyFor(s) };
+
+                // Children in that section (placeholders/values/columns/etc.)
+                var kids = all.Where(x => x.ParentId == s.Id)
+                              .OrderByDescending(x => x.Top).ThenBy(x => x.Left);
+                foreach (var k in kids)
+                    secNode.Nodes.Add(new TreeNode($"{k.Type}: {k.Name}") { Tag = k, Name = NodeKeyFor(k) });
+
+                treeOutline.Nodes.Add(secNode);
+            }
+
+            // Orphans (optional group)
+            var orphans = all.Where(x => x.Type != RectType.Section && x.ParentId == null)
+                             .OrderBy(x => x.Type).ThenBy(x => x.Name)
+                             .ToList();
+            if (orphans.Count > 0)
+            {
+                var root = new TreeNode("Ungrouped") { Name = OrphansNodeKey };
+                foreach (var k in orphans)
+                    root.Nodes.Add(new TreeNode($"{k.Type}: {k.Name}") { Tag = k, Name = NodeKeyFor(k) });
+                treeOutline.Nodes.Add(root);
+            }
+
+            // Restore expand/collapse
+            RestoreExpandedNodeKeys(treeOutline, expanded);
+
+            // Ensure parent expanded if selected node would be hidden in a collapsed branch
+            TreeNode? nodeToSelect = null;
+            if (!string.IsNullOrEmpty(prevSelectedId))
+            {
+                nodeToSelect = FindNode(treeOutline, n => (n.Tag as RectEntity)?.Id == prevSelectedId);
+                if (nodeToSelect != null)
+                {
+                    // Expand ancestors so it's visible
+                    var p = nodeToSelect.Parent;
+                    while (p != null) { p.Expand(); p = p.Parent; }
+                }
+            }
+
+            // Select node
+            if (nodeToSelect != null)
+            {
+                treeOutline.SelectedNode = nodeToSelect;
+                if (ensureVisible) nodeToSelect.EnsureVisible();
+            }
+            else
+            {
+                // Try to restore scroll/TopNode if selection not found
+                if (!string.IsNullOrEmpty(prevTopKey))
+                {
+                    var top = FindNode(treeOutline, n => n.Name == prevTopKey);
+                    if (top != null) treeOutline.TopNode = top;
+                }
+            }
+
+            treeOutline.EndUpdate();
+        }
+
+        // --- Outline state helpers ---
+        private static string NodeKeyFor(RectEntity r) => $"{r.Type}:{r.Id}";
+        private const string OrphansNodeKey = "OrphansRoot";
+
+        private HashSet<string> CaptureExpandedNodeKeys(TreeView tv)
+        {
+            var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            void Walk(TreeNode n)
+            {
+                if (n.IsExpanded && !string.IsNullOrEmpty(n.Name))
+                    set.Add(n.Name);
+                foreach (TreeNode c in n.Nodes) Walk(c);
+            }
+            foreach (TreeNode n in tv.Nodes) Walk(n);
+            return set;
+        }
+
+        private void RestoreExpandedNodeKeys(TreeView tv, HashSet<string> keys)
+        {
+            void Walk(TreeNode n)
+            {
+                if (!string.IsNullOrEmpty(n.Name) && keys.Contains(n.Name)) n.Expand();
+                foreach (TreeNode c in n.Nodes) Walk(c);
+            }
+            foreach (TreeNode n in tv.Nodes) Walk(n);
+        }
+
+        // Find a node by a predicate (by Id, etc.)
+        private TreeNode? FindNode(TreeView tv, Func<TreeNode, bool> match)
+        {
+            TreeNode? found = null;
+            bool DFS(TreeNode n)
+            {
+                if (match(n)) { found = n; return true; }
+                foreach (TreeNode c in n.Nodes)
+                    if (DFS(c)) return true;
+                return false;
+            }
+            foreach (TreeNode n in tv.Nodes) if (DFS(n)) break;
+            return found;
+        }
+
+
+    }
+}
