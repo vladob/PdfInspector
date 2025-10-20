@@ -100,6 +100,12 @@ namespace PdfInspector.WinForms
             MouseUp += OnMouseUp;
             Resize += (_, __) => Invalidate();
 
+            // track size/scroll/layout
+            _renderer.Resize += (_, __) => SyncToRendererBounds();
+            _renderer.Scroll += (_, __) => SyncToRendererBounds();
+            _renderer.SizeChanged += (_, __) => SyncToRendererBounds();
+            this.ParentChanged += (_, __) => SyncToRendererBounds();
+
             TabStop = true;
         }
 
@@ -804,35 +810,6 @@ namespace PdfInspector.WinForms
             return _template.ForPage(page); // the actual backing list used by painting
         }
 
-        private Rectangle GetPageBoundsOnScreenOld()
-        {
-            var pageSize = _renderer.Document!.PageSizes[_renderer.Page];
-
-            double scale = _renderer.ZoomMode switch
-            {
-                PdfViewerZoomMode.FitWidth => _renderer.ClientSize.Width / pageSize.Width,
-                PdfViewerZoomMode.FitHeight => _renderer.ClientSize.Height / pageSize.Height,
-                PdfViewerZoomMode.FitBest => Math.Min(
-                    _renderer.ClientSize.Width / pageSize.Width,
-                    _renderer.ClientSize.Height / pageSize.Height),
-                _ => 1.0
-            };
-
-            int renderW = (int)Math.Round(pageSize.Width * scale);
-            int renderH = (int)Math.Round(pageSize.Height * scale);
-
-            // center when the page is smaller than the viewport on an axis
-            int offsetX = Math.Max(0, (_renderer.ClientSize.Width - renderW) / 2);
-            int offsetY = Math.Max(0, (_renderer.ClientSize.Height - renderH) / 2);
-
-            // CRITICAL: adjust for internal scroll. DisplayRectangle.Location is negative when scrolled.
-            var disp = _renderer.DisplayRectangle;   // Size is the virtual (scrollable) size
-            offsetX += disp.X;                       // disp.X/Y are typically <= 0
-            offsetY += disp.Y;
-
-            return new Rectangle(offsetX, 0, renderW, renderH);
-        }
-
         private Rectangle GetPageBoundsOnScreen()
         {
             var pageSize = _renderer.Document!.PageSizes[_renderer.Page];
@@ -847,23 +824,22 @@ namespace PdfInspector.WinForms
                 _ => 1.0
             };
 
+            // Apply NumericUpDown zoom factor
             scale = _renderer.Zoom * scale;
 
             int renderW = (int)Math.Round(pageSize.Width * scale);
             int renderH = (int)Math.Round(pageSize.Height * scale);
 
-            // center when the page is smaller than the viewport on an axis
-            int offsetX = Math.Max(0, (_renderer.ClientSize.Width - renderW) / 2);
-            int offsetY = Math.Max(0, (_renderer.ClientSize.Height - renderH) / 2);
+            // Horizontal: center when the page is narrower than the overlay;
+            // otherwise (wider), let scrolling handle it (offset 0).
+            int offsetX = Math.Max(0, (this.Width - renderW) / 2);
 
-            // CRITICAL: adjust for internal scroll. DisplayRectangle.Location is negative when scrolled.
-            var disp = _renderer.DisplayRectangle;   // Size is the virtual (scrollable) size
-            offsetX = Math.Max(disp.X, offsetX);
-            offsetY = Math.Max(disp.Y, offsetY);
+            // Vertical: TOP-ALIGN to match PdfRenderer behavior when page is shorter than viewport.
+            // (This fixes the visual mismatch you saw when zoom < 100% in FitWidth.)
+            int offsetY = 0;
 
-            return new Rectangle(offsetX, 0, renderW, renderH);
+            return new Rectangle(offsetX, offsetY, renderW, renderH);
         }
-
 
         private PdfRect ScreenToPdf(Rectangle screenRect)
         {
@@ -941,6 +917,17 @@ namespace PdfInspector.WinForms
             if (string.IsNullOrEmpty(ActiveSectionId)) return null;
             return FindByIdOnCurrentPage(ActiveSectionId!);
         }
+
+        // in OverlayControl class
+        private void SyncToRendererBounds()
+        {
+            // match the scrollable (virtual) area
+            this.Bounds = _renderer.DisplayRectangle;
+            // stay transparent and on top
+            this.BackColor = Color.Transparent;
+            this.BringToFront();
+        }
+
 
         /*
         // Win32 scroll read (PdfRenderer manages its own scrollbars)
