@@ -3,6 +3,7 @@ using iText.Layout.Renderer;
 using PdfiumViewer;
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Drawing;
 using System.Linq;
 using System.Windows.Forms;
@@ -47,6 +48,15 @@ namespace PdfInspector.WinForms
         // Hybrid vs strict behavior for elements
         public bool AllowOrphanElements { get; set; } = true;
 
+        // Debug helper
+       
+        double lastZoom = -1;
+
+        public int displX = 0;
+        public int displY = 0;
+        public double coefH = 1;
+        public double coefV = 1;
+
         // Helper to switch modes cleanly
         public void SetMode(EditorMode mode)
         {
@@ -88,6 +98,8 @@ namespace PdfInspector.WinForms
         public OverlayControl(PdfRenderer renderer)
         {
             _renderer = renderer;
+
+            _renderer.Margin = new Padding(0);
 
             SetStyle(ControlStyles.AllPaintingInWmPaint |
                      ControlStyles.OptimizedDoubleBuffer |
@@ -812,9 +824,10 @@ namespace PdfInspector.WinForms
 
         private Rectangle GetPageBoundsOnScreen()
         {
+
             var pageSize = _renderer.Document!.PageSizes[_renderer.Page];
 
-            double scale = _renderer.ZoomMode switch
+            double scaleOrg = _renderer.ZoomMode switch
             {
                 PdfViewerZoomMode.FitWidth => _renderer.ClientSize.Width / pageSize.Width,
                 PdfViewerZoomMode.FitHeight => _renderer.ClientSize.Height / pageSize.Height,
@@ -824,19 +837,44 @@ namespace PdfInspector.WinForms
                 _ => 1.0
             };
 
-            // Apply NumericUpDown zoom factor
-            scale = _renderer.Zoom * scale;
+            double scale = _renderer.ZoomMode switch
+            {
+                PdfViewerZoomMode.FitWidth => (_renderer.ClientSize.Width - 16) / pageSize.Width,
+                PdfViewerZoomMode.FitHeight => (_renderer.ClientSize.Height - 15) / pageSize.Height,
+                PdfViewerZoomMode.FitBest => Math.Min(
+                    _renderer.ClientSize.Width / pageSize.Width,
+                    _renderer.ClientSize.Height / pageSize.Height),
+                _ => 1.0
+            };
 
+            // Apply NumericUpDown zoom factor
+            //scale = _renderer.Zoom * scale;
+            scale = _renderer.Zoom * scale; //* 0.985;
+
+
+
+
+            //int renderW = (int)Math.Round(pageSize.Width * scale * coefH);
+            //int renderH = (int)Math.Round(pageSize.Height * scale * coefV);
             int renderW = (int)Math.Round(pageSize.Width * scale);
             int renderH = (int)Math.Round(pageSize.Height * scale);
 
             // Horizontal: center when the page is narrower than the overlay;
             // otherwise (wider), let scrolling handle it (offset 0).
-            int offsetX = Math.Max(0, (this.Width - renderW) / 2);
+            int offsetX = Math.Max(0, (this.Width - renderW) / 2) + displX;
 
             // Vertical: TOP-ALIGN to match PdfRenderer behavior when page is shorter than viewport.
             // (This fixes the visual mismatch you saw when zoom < 100% in FitWidth.)
-            int offsetY = 0;
+            //int offsetY = displY;
+            int offsetY = 6;
+
+            if (lastZoom != _renderer.Zoom)
+            {
+                Debug.Print($"GetPageBoundsOnScreen: pageSize=({pageSize.Width},{pageSize.Height}), scale={scale}, render=({renderW},{renderH}), offset=({offsetX},{offsetY})");
+                lastZoom = _renderer.Zoom;
+            }
+
+
 
             return new Rectangle(offsetX, offsetY, renderW, renderH);
         }

@@ -218,6 +218,15 @@ namespace PdfInspector.WinForms
             renderer.Zoom = (double)numericZoomPct.Value / 100.0;
         }
 
+        private void OnDisplacementChanged(object sender, EventArgs e)
+        {
+            overlay.displX = (int)UpDownHoffest.Value;
+            overlay.displY = (int)UpDownVoffest.Value;
+            overlay.coefH = (double)(1 + UpDownHfactor.Value / 1000);
+            overlay.coefV = (double)(1 + UpDownVfactor.Value / 1000);
+            renderer.Invalidate();
+        }
+
         private void cmdPreloadFromPdf_Click(object sender, EventArgs e)
         {
             if (string.IsNullOrWhiteSpace(currentPdfPath) || !System.IO.File.Exists(currentPdfPath))
