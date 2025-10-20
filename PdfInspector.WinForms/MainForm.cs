@@ -1,556 +1,348 @@
-using System;
-using System.Drawing;
-using System.IO;
-using System.Linq;
-using System.Text.Json;
-using System.Windows.Forms;
+﻿using iText.Layout.Renderer;
+using PdfInspector.Core.Extraction;
+using PdfInspector.Domain;
 using PdfiumViewer;
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Data;
+using System.Drawing;
+using System.Linq;
+using System.Text;
+using System.Threading.Tasks;
+using System.Windows.Forms;
 
 namespace PdfInspector.WinForms
 {
     public partial class MainForm : Form
     {
-        // Menu
-        private MenuStrip _menu = default!;
-        private ToolStripMenuItem _miOpenPdf = default!;
-        private ToolStripMenuItem _miLoadTpl = default!;
-        private ToolStripMenuItem _miSaveTpl = default!;
-        private ToolStripMenuItem _miExit = default!;
+        private readonly IPdfGeometryExtractor _extractor = new IText7Extractor();
+        private string currentPdfPath;
+        private PdfRenderer renderer;
+        private OverlayControl overlay;
+        private PdfDocument? doc;
+        private TemplateModel template = new();
 
-        // We�ll reuse existing toolbar controls (radios, page nav, section picker, fit combo, etc.)
-        private PdfDocument? _doc;
-        private PdfRenderer _renderer;
-        private OverlayControl _overlay;
-        private PropertyGrid _props;
-        private TemplateModel _template = new();
-
-        // UI: navigation/zoom/modes/sections
-        private RadioButton _rbSections;
-        private RadioButton _rbElements;
-        private ComboBox _sectionPicker;
-        private TextBox _tbPage;
-        private Label _lblTotal;
-        private Button _btnFirst, _btnPrev, _btnNext, _btnLast;
-        private Button _btnZoomOut, _btnZoomIn;
-        private TextBox _tbZoomPct;
-        private ComboBox _fitCombo;
-
-        // Layout: resizable property panel
-        private SplitContainer _split;
-
-        private ListBox _childrenList = default!;
-        private TreeView _outlineTree = default!;
-        // Remember last selection for Outline state/scroll restore
         private string? _lastSelectedId;
 
         public MainForm()
         {
             InitializeComponent();
+            InitializeAditionalComponents();
             KeyPreview = true;
-
-            AddElementsToForm();
-            UpdateUiEnabled(false);
         }
 
-        private void AddElementsToForm()
+        private void InitializeAditionalComponents()
         {
-            // Menu
-            var menu = BuildMenu();
-            Controls.Add(menu);
-
-            // Toolbar
-            var top = BuildToolbar();
-            Controls.Add(top);
-
-            // Viewer
-            _renderer = new PdfRenderer { 
-                Dock = DockStyle.Fill 
-            };
-            //_renderer.ZoomMode = PdfViewerZoomMode.FitWidth;
-            _renderer.ZoomMode = PdfViewerZoomMode.FitBest;   // was ActualSize
-            _renderer.Page = 0;
-            _renderer.Scroll += (_, __) => _overlay.Invalidate(); // keep overlay in sync, maybe unnecesary since we parent it
-
-            // Overlay
-            _overlay = new OverlayControl(_renderer) { Dock = DockStyle.Fill };
-            // OnOverlaySelectionChanged
-            _overlay.SelectionChanged += sel =>
-            {
-                _lastSelectedId = sel?.Id;
-
-                if (sel != null)
-                {
-                    sel.Props.Owner = sel;  // <-- critical for AnchorConverter
-
-                    sel.ParentName = !string.IsNullOrEmpty(sel.ParentId)
-                        ? _overlay.GetSectionById(sel.ParentId!)?.Name
-                        : null;
-                }
-
-                _props.SelectedObject = sel;
-                RebuildChildrenList();
-            };
-
-            // OnOverlayTemplateChanged
-            _overlay.TemplateChanged += () =>
-            {
-                RefreshSectionPicker();
-                RebuildChildrenList();
-                RebuildOutlineTree(selectId: (_props.SelectedObject as RectEntity)?.Id, ensureVisible: true);
-            };
-            AnchorServices.GetCurrentPageItems = () => _overlay.GetAllOnCurrentPage();
-
-            _renderer.Scroll += (_, __) => _overlay.Invalidate();
-            _renderer.Resize += (_, __) => _overlay.Invalidate();
-            _renderer.MouseWheel += (_, __) => _overlay.Invalidate(); // some builds only fire Wheel
-
-            _renderer.Margin = Padding.Empty;
-            _overlay.Margin = Padding.Empty;
-
-            // PropertyGrid on the right, resizable via SplitContainer
-            _props = new PropertyGrid { Dock = DockStyle.Fill, HelpVisible = true };
-
-            // OnPropertyValueChanged
-            _props.PropertyValueChanged += (_, __) =>
-            {
-                // If ParentId changed, update ParentName
-                if (_props.SelectedObject is RectEntity r && !string.IsNullOrEmpty(r.ParentId))
-                {
-                    r.ParentName = _overlay.GetSectionById(r.ParentId!)?.Name;
-                }
-                else if (_props.SelectedObject is RectEntity r2) r2.ParentName = null;
-                _overlay.Invalidate();
-                RebuildChildrenList();
-//                RebuildOutlineTree();
-                RebuildOutlineTree(selectId: (_props.SelectedObject as RectEntity)?.Id, ensureVisible: true);
-            };
-
-            _split = new SplitContainer
+            renderer = new PdfRenderer
             {
                 Dock = DockStyle.Fill,
-                Orientation = Orientation.Vertical,
-                FixedPanel = FixedPanel.None,
-                IsSplitterFixed = false,
-                SplitterWidth = 5
+                BackColor = Color.Gray,
+                Page = 0,
+                ZoomMode = PdfViewerZoomMode.FitBest,
+                Margin = Padding.Empty
+
             };
-            _split.Panel1.Controls.Add(_renderer);
-            _renderer.Controls.Add(_overlay);
-            _overlay.BringToFront();
-            //_split.Panel2.Controls.Add(_props);
-            // Right side (Panel2) split: top = PropertyGrid, bottom = tabs
-            var rightSplit = new SplitContainer
+
+            overlay = new OverlayControl(renderer)
             {
                 Dock = DockStyle.Fill,
-                Orientation = Orientation.Horizontal,
-                FixedPanel = FixedPanel.None,
-                IsSplitterFixed = false,
-                SplitterWidth = 4
+                Margin = Padding.Empty
             };
-            rightSplit.Panel1.Controls.Add(_props);
 
-            // bottom tabs
-            var tabs = new TabControl { Dock = DockStyle.Fill };
-            var tabChildren = new TabPage("Children") { Padding = new Padding(4) };
-            var tabOutline = new TabPage("Outline") { Padding = new Padding(4) };
-            var lstChildren = new ListBox { Dock = DockStyle.Fill, IntegralHeight = false };
-            var treeOutline = new TreeView { Dock = DockStyle.Fill, HideSelection = false, ShowNodeToolTips = true };
+            split.Panel1.Controls.Add(renderer);
+            renderer.Controls.Add(overlay);
+            overlay.BringToFront();
 
-            tabChildren.Controls.Add(lstChildren);
-            tabOutline.Controls.Add(treeOutline);
-            tabs.TabPages.Add(tabChildren);
-            tabs.TabPages.Add(tabOutline);
+            renderer.Scroll += (_, __) => overlay.Invalidate(); // keep overlay in sync, maybe unnecesary since we parent it
+            renderer.Resize += (_, __) => overlay.Invalidate();
+            renderer.MouseWheel += (_, __) => overlay.Invalidate(); // some builds only fire Wheel
 
-            _outlineTree = treeOutline;
+            overlay.SelectionChanged += OnOverlay_SelectionChanged;
+            overlay.TemplateChanged += OnOverlay_TemplateChanged;
 
-            // Double-click in outline to select on canvas
-            // OnNodeMouseDoubleClick
-            _outlineTree.NodeMouseDoubleClick += (_, e) =>
+            rbSections.CheckedChanged += (_, __) => { if (rbSections.Checked) overlay.SetMode(OverlayControl.EditorMode.Sections); };
+            rbElements.CheckedChanged += (_, __) => { if (rbElements.Checked) overlay.SetMode(OverlayControl.EditorMode.Elements); };
+
+            btnFirst.Click += (_, __) => SetPage(0);
+            btnPrev.Click += (_, __) => { if (doc != null) SetPage(Math.Max(0, renderer.Page - 1)); };
+            btnNext.Click += (_, __) => { if (doc != null) SetPage(Math.Min(doc.PageCount - 1, renderer.Page + 1)); };
+            btnLast.Click += (_, __) => { if (doc != null) SetPage(doc.PageCount - 1); };
+            tbPage.KeyDown += (s, e) =>
+            {
+                if (e.KeyCode == Keys.Enter && doc != null && int.TryParse(tbPage.Text, out var p))
+                    SetPage(Math.Clamp(p - 1, 0, doc.PageCount - 1));
+            };
+
+            miExit = new ToolStripMenuItem("E&xit", null, (_, __) => Close());
+
+            AnchorServices.GetCurrentPageItems = () => overlay.GetAllOnCurrentPage();
+        }
+
+        private void OnProperty_ValueChanged(object s, PropertyValueChangedEventArgs e)
+        {
+            // If ParentId changed, update ParentName
+            if (props.SelectedObject is RectEntity r && !string.IsNullOrEmpty(r.ParentId))
+            {
+                r.ParentName = overlay.GetSectionById(r.ParentId!)?.Name;
+            }
+            else if (props.SelectedObject is RectEntity r2) r2.ParentName = null;
+            overlay.Invalidate();
+            RebuildChildrenList();
+            RebuildOutlineTree(selectId: (props.SelectedObject as RectEntity)?.Id, ensureVisible: true);
+        }
+
+        private void OnOverlay_SelectionChanged(RectEntity? sel)
+        {
+            _lastSelectedId = sel?.Id;
+
+            if (sel != null)
+            {
+                sel.Props.Owner = sel;  // <-- critical for AnchorConverter
+
+                sel.ParentName = !string.IsNullOrEmpty(sel.ParentId)
+                    ? overlay.GetSectionById(sel.ParentId!)?.Name
+                    : null;
+            }
+
+            props.SelectedObject = sel;
+            RebuildChildrenList();
+        }
+
+        private void OnOverlay_TemplateChanged()
+        {
+            RebuildChildrenList();
+            RebuildOutlineTree(selectId: (props.SelectedObject as RectEntity)?.Id, ensureVisible: true);
+        }
+
+        private void OnNode_MouseDoubleClick(object sender, TreeNodeMouseClickEventArgs e)
+        {
             {
                 if (e.Node?.Tag is RectEntity r)
                 {
-                    // Ensure we�re in Elements mode so dimming/selection behaves as intended
-                    if (!_rbElements.Checked)
+                    // Ensure we’re in Elements mode so dimming/selection behaves as intended
+                    if (!rbElements.Checked)
                     {
-                        _rbElements.Checked = true; // triggers SetMode(Elements) via handler
+                        rbElements.Checked = true; // triggers SetMode(Elements) via handler
                     }
 
                     // Select on canvas and (if element) activate its parent section
-                    _overlay.SelectById(r.Id, ensureActiveSectionForElements: true);
+                    overlay.SelectById(r.Id, ensureActiveSectionForElements: true);
 
                     // Update property grid and section picker UI
-                    _props.SelectedObject = r;
-                    RefreshSectionPicker();   // reflects possibly changed ActiveSection
-                    _overlay.Invalidate();
-                }
-            };
-
-            rightSplit.Panel2.Controls.Add(tabs);
-
-            // Swap into the main split�s Panel2
-            _split.Panel2.Controls.Clear();
-            _split.Panel2.Controls.Add(rightSplit);
-
-            // Keep references for rebuild methods
-            _childrenList = lstChildren;
-            _outlineTree = treeOutline;
-
-            _split.SplitterDistance = (int)(Screen.PrimaryScreen!.Bounds.Width * 0.7);
-
-
-
-            Controls.Add(_split);
-
-            this.SuspendLayout();
-            this.Controls.SetChildIndex(_menu, 0);
-            this.Controls.SetChildIndex(top, 1);
-            this.Controls.SetChildIndex(_split, 2);
-            this.ResumeLayout(performLayout: true);
-
-            Text = "PdfInspector - Editor";
-            Width = 1500; Height = 950;
-
-        }
-
-        private MenuStrip BuildMenu()
-        {
-            _menu = new MenuStrip { 
-                Dock = DockStyle.Top, 
-                Margin = Padding.Empty 
-            };
-            var mFile = new ToolStripMenuItem("&File");
-
-            _miOpenPdf = new ToolStripMenuItem("&Open PDF...", null, (_, __) => OpenPdfMenu_Click());
-            _miLoadTpl = new ToolStripMenuItem("&Load Template...", null, (_, __) => LoadTplMenu_Click());
-            _miSaveTpl = new ToolStripMenuItem("&Save Template...", null, (_, __) => SaveTplMenu_Click());
-            _miExit = new ToolStripMenuItem("E&xit", null, (_, __) => Close());
-
-            mFile.DropDownItems.AddRange(new ToolStripItem[] { _miOpenPdf, new ToolStripSeparator(), _miLoadTpl, _miSaveTpl, new ToolStripSeparator(), _miExit });
-            _menu.Items.Add(mFile);
-            MainMenuStrip = _menu;
-            return _menu;
-        }
-
-        private FlowLayoutPanel BuildToolbar()
-        {
-            var top = new FlowLayoutPanel
-            {
-                Dock = DockStyle.Top,
-                Padding = new Padding(6, 4, 6, 2),
-                AutoSize = true,                 // grows vertically as items wrap
-                AutoSizeMode = AutoSizeMode.GrowAndShrink,
-                WrapContents = true,             // allow 2+ rows when narrow
-                AutoScroll = false,               // menu+toolbar stay snug,
-                Margin = Padding.Empty,
-                Name = "toolbar"
-            };
-
-            void Tight(Control c)
-            {
-                c.Margin = new Padding(3, 3, 3, 2);
-                switch (c)
-                {
-                    case Button b: b.AutoSize = false; b.Height = 26; break;
-                    case TextBox tb: tb.Height = 26; break;
-                    case ComboBox cb: cb.Height = 26; break;
+                    props.SelectedObject = r;
+                    //RefreshSectionPicker();   // reflects possibly changed ActiveSection
+                    overlay.Invalidate();
                 }
             }
-
-            // == Modes ==
-            _rbSections = new RadioButton { Text = "Sections", AutoSize = true, Checked = true };
-            _rbElements = new RadioButton { Text = "Elements", AutoSize = true};
-            _rbSections.CheckedChanged += (_, __) => { if (_rbSections.Checked) _overlay.SetMode(OverlayControl.EditorMode.Sections); };
-            _rbElements.CheckedChanged += (_, __) => { if (_rbElements.Checked) _overlay.SetMode(OverlayControl.EditorMode.Elements); };
-
-            // Orphan toggle (if you have it)
-            var orphanChk = new CheckBox { Text = "Allow orphans", Checked = true, AutoSize = true };
-            // OnOrphanChkChanged
-            orphanChk.CheckedChanged += (_, __) =>
-            {
-                _overlay.AllowOrphanElements = orphanChk.Checked;
-                if (!orphanChk.Checked && _overlay.Mode == OverlayControl.EditorMode.Elements)
-                    _overlay.SetMode(OverlayControl.EditorMode.Elements);
-            };
-
-            // Section picker
-            _sectionPicker = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 220 };
-            _sectionPicker.SelectedIndexChanged += (_, __) =>
-            {
-                var item = _sectionPicker.SelectedItem as SectionItem;
-                _overlay.SetActiveSection(item?.Id);
-            };
-
-            // Page nav
-            _btnFirst = new Button { Text = "<<" };
-            _btnPrev = new Button { Text = "<" };
-            _btnNext = new Button { Text = ">" };
-            _btnLast = new Button { Text = ">>" };
-            _tbPage = new TextBox { Width = 44, TextAlign = HorizontalAlignment.Center, Text = "1" };
-            _lblTotal = new Label { AutoSize = true, Padding = new Padding(0, 6, 0, 0), Text = "of 0" };
-
-            _btnFirst.Click += (_, __) => SetPage(0);
-            _btnPrev.Click += (_, __) => { if (_doc != null) SetPage(Math.Max(0, _renderer.Page - 1)); };
-            _btnNext.Click += (_, __) => { if (_doc != null) SetPage(Math.Min(_doc.PageCount - 1, _renderer.Page + 1)); };
-            _btnLast.Click += (_, __) => { if (_doc != null) SetPage(_doc.PageCount - 1); };
-            _tbPage.KeyDown += (s, e) =>
-            {
-                if (e.KeyCode == Keys.Enter && _doc != null && int.TryParse(_tbPage.Text, out var p))
-                    SetPage(Math.Clamp(p - 1, 0, _doc.PageCount - 1));
-            };
-
-            // Fit selector
-            _fitCombo = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 110 };
-            top.Controls.Add(_tbZoomPct);
-            _fitCombo.Items.AddRange(new object[] { "Fit Height", "Fit Width" });
-            _fitCombo.SelectedIndex = 0;
-            // fitComboSelectedIndexChanged
-            _fitCombo.SelectedIndexChanged += (_, __) =>
-            {
-                switch (_fitCombo.SelectedIndex)
-                {
-                    case 0: _renderer.ZoomMode = PdfViewerZoomMode.FitHeight; break;
-                    case 1: _renderer.ZoomMode = PdfViewerZoomMode.FitWidth; break;
-                    default: _renderer.ZoomMode = PdfViewerZoomMode.FitHeight; break;
-                }
-                UpdateZoomUi();
-            };
-
-            // Theme (keep if you like)
-            var themeLbl = new Label { Text = "Theme:", AutoSize = true, Padding = new Padding(8, 6, 0, 0) };
-            var themeCombo = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 120 };
-            themeCombo.Items.AddRange(Enum.GetNames(typeof(OverlayControl.Theme)));
-            themeCombo.SelectedIndex = 0;
-            // OnThemeComboChanged
-            themeCombo.SelectedIndexChanged += (_, __) =>
-            {
-                _overlay.CurrentTheme = Enum.Parse<OverlayControl.Theme>((string)themeCombo.SelectedItem!);
-                _overlay.Invalidate();
-            };
-
-            // Add to toolbar (compact)
-            var lblMode = new Label { Text = "Mode:", AutoSize = true, Padding = new Padding(8, 6, 4, 0) };
-            var lblSect = new Label { Text = "Section:", AutoSize = true, Padding = new Padding(12, 6, 4, 0) };
-            var lblPage = new Label { Text = "Page:", AutoSize = true, Padding = new Padding(12, 6, 4, 0) };
-            var lblZoom = new Label { Text = "Fit:", AutoSize = true, Padding = new Padding(12, 6, 4, 0) };
-            _tbZoomPct = new TextBox
-            {
-                Width = 64,
-                ReadOnly = true,
-                TabStop = false,
-                TextAlign = HorizontalAlignment.Center,
-                Text = "FitWidth"
-            };
-
-            Control[] all = {
-                lblMode, _rbSections, _rbElements, orphanChk,
-                lblSect, _sectionPicker,
-                lblPage, _btnFirst, _btnPrev, _tbPage, _lblTotal, _btnNext, _btnLast,
-                lblZoom, _fitCombo,
-                themeLbl, themeCombo
-            };
-            foreach (var c in all) { Tight(c); top.Controls.Add(c); }
-
-            return top;
         }
 
-        // ---------- File actions ----------
+        private void OnOrphanChk_Changed(object sender, EventArgs e)
+        {
+            overlay.AllowOrphanElements = orphanChk.Checked;
+            if (!orphanChk.Checked && overlay.Mode == OverlayControl.EditorMode.Elements)
+                overlay.SetMode(OverlayControl.EditorMode.Elements);
+        }
 
-        private void OpenPdfMenu_Click()
+        private void OnFitCombo_SelectedIndexChanged(object sender, EventArgs e)
+        {
+            switch (fitCombo.SelectedIndex)
+            {
+                case 0: renderer.ZoomMode = PdfViewerZoomMode.FitHeight; break;
+                case 1: renderer.ZoomMode = PdfViewerZoomMode.FitWidth; break;
+                default: renderer.ZoomMode = PdfViewerZoomMode.FitHeight; break;
+            }
+            UpdateZoomUi();
+        }
+
+        private void OnThemeCombo_Changed(object sender, EventArgs e)
+        {
+            overlay.CurrentTheme = Enum.Parse<OverlayControl.Theme>((string)themeCombo.SelectedItem!);
+            overlay.Invalidate();
+        }
+
+        private void OpenPdfMenu_Click(object sender, EventArgs e)
         {
             using var ofd = new OpenFileDialog { Filter = "PDF files|*.pdf" };
             if (ofd.ShowDialog() != DialogResult.OK) return;
 
-            _doc?.Dispose();
-            _doc = PdfDocument.Load(ofd.FileName);
-            _renderer.Load(_doc);
-            _renderer.Page = 0;
-            _overlay.SetDocument(_doc);
+            fitCombo.SelectedIndex = 0; // FitHeight
+
+            doc?.Dispose();
+            doc = PdfDocument.Load(ofd.FileName);
+            currentPdfPath = ofd.FileName;
+            renderer.Load(doc);
+            renderer.Page = 0;
+            overlay.SetDocument(doc);
 
             // Start fresh unless user loads a template
-            _template = new TemplateModel();
-            _overlay.SetTemplate(_template);
+            template = new TemplateModel();
+            overlay.SetTemplate(template);
 
             RefreshPageUi();
-            RefreshSectionPicker();
-//            RebuildOutlineTree();
-            RebuildOutlineTree(selectId: (_props.SelectedObject as RectEntity)?.Id, ensureVisible: true);
+            //RefreshSectionPicker();
+            //            RebuildOutlineTree();
+            RebuildOutlineTree(selectId: (props.SelectedObject as RectEntity)?.Id, ensureVisible: true);
             RebuildChildrenList();
             UpdateUiEnabled(true);     // enable toolbar now that a PDF is loaded
-            _overlay.Focus();
+            overlay.Focus();
         }
 
-        private void LoadTplMenu_Click()
+        private void LoadTplMenu_Click(object sender, EventArgs e)
         {
             using var ofd = new OpenFileDialog { Filter = "Template JSON|*.json" };
             if (ofd.ShowDialog() != DialogResult.OK) return;
 
             var json = System.IO.File.ReadAllText(ofd.FileName);
-            _template = TemplateSerializer.LoadAuto(json);   // NEW: loads Preferred or Current
+            template = TemplateSerializer.LoadAuto(json);   // NEW: loads Preferred or Current
 
-            _overlay.SetTemplate(_template);
-            RefreshSectionPicker();
-//            RebuildOutlineTree();
-            RebuildOutlineTree(selectId: (_props.SelectedObject as RectEntity)?.Id, ensureVisible: true);
+            overlay.SetTemplate(template);
+            //RefreshSectionPicker();
+            RebuildOutlineTree(selectId: (props.SelectedObject as RectEntity)?.Id, ensureVisible: true);
             RebuildChildrenList();
-            _overlay.Focus();
+            overlay.Focus();
         }
 
-        private void SaveTplMenu_Click()
+        private void SaveTplMenu_Click(object sender, EventArgs e)
         {
             using var sfd = new SaveFileDialog { Filter = "Template JSON|*.json", FileName = "template.json" };
             if (sfd.ShowDialog() != DialogResult.OK) return;
 
             // NEW: save hierarchical + enum names
-            var json = TemplateSerializer.ToPreferredJson(_template);
+            var json = TemplateSerializer.ToPreferredJson(template);
             System.IO.File.WriteAllText(sfd.FileName, json);
         }
+
+        private void OnNumericZoomPct_ValueChanged(object sender, EventArgs e)
+        {
+            renderer.Zoom = (double)numericZoomPct.Value / 100.0;
+        }
+
+        private void cmdPreloadFromPdf_Click(object sender, EventArgs e)
+        {
+            if (string.IsNullOrWhiteSpace(currentPdfPath) || !System.IO.File.Exists(currentPdfPath))
+            {
+                MessageBox.Show("Open a PDF first.", "PDFInspector", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            int page = renderer.Page + 1;  // PdfRenderer is 0-based, your TemplateModel uses 1-based
+            bool includeText = true;         // decide via UI later
+            bool includeRects = false;        // rectangles when you implement DetectRectangles
+
+            int added = PreloadFromPdf(currentPdfPath, page, includeText, includeRects);
+
+            overlay.Invalidate();
+            MessageBox.Show($"Preloaded {added} items from page {page}.", "PDFInspector",
+                            MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+
+        private void CloseApp(object sender, EventArgs e)
+        {
+            Close();
+        }
+
+
 
         private void UpdateUiEnabled(bool pdfLoaded)
         {
             // Menu: allow Open always; others only when PDF is loaded (your choice)
-            _miOpenPdf.Enabled = true;
-            _miLoadTpl.Enabled = pdfLoaded;
-            _miSaveTpl.Enabled = pdfLoaded;
+            miOpenPdf.Enabled = true;
+            miLoadTpl.Enabled = pdfLoaded;
+            miSaveTpl.Enabled = pdfLoaded;
 
             // Toolbar groups
-            _rbSections.Enabled = pdfLoaded;
-            _rbElements.Enabled = pdfLoaded;
-            _sectionPicker.Enabled = pdfLoaded;   // will still be disabled if no sections exist
-            _btnFirst.Enabled = pdfLoaded && _doc != null && _renderer.Page > 0;
-            _btnPrev.Enabled = pdfLoaded && _doc != null && _renderer.Page > 0;
-            _btnNext.Enabled = pdfLoaded && _doc != null && _renderer.Page < (_doc?.PageCount ?? 1) - 1;
-            _btnLast.Enabled = pdfLoaded && _doc != null && _renderer.Page < (_doc?.PageCount ?? 1) - 1;
-            _tbPage.Enabled = pdfLoaded;
-            _fitCombo.Enabled = pdfLoaded;
+            rbSections.Enabled = pdfLoaded;
+            rbElements.Enabled = pdfLoaded;
+            //sectionPicker.Enabled = pdfLoaded;   // will still be disabled if no sections exist
+            btnFirst.Enabled = pdfLoaded && doc != null && renderer.Page > 0;
+            btnPrev.Enabled = pdfLoaded && doc != null && renderer.Page > 0;
+            btnNext.Enabled = pdfLoaded && doc != null && renderer.Page < (doc?.PageCount ?? 1) - 1;
+            btnLast.Enabled = pdfLoaded && doc != null && renderer.Page < (doc?.PageCount ?? 1) - 1;
+            tbPage.Enabled = pdfLoaded;
+            fitCombo.Enabled = pdfLoaded;
 
-            _overlay.SetMode(OverlayControl.EditorMode.Sections);
+            overlay.SetMode(OverlayControl.EditorMode.Sections);
             // themeCombo etc. can always be enabled (pure UI), or tie them too if you prefer
         }
 
-        // ---------- Navigation / Zoom ----------
-
         private void SetPage(int zeroBased)
         {
-            if (_doc == null) return;
-            zeroBased = Math.Clamp(zeroBased, 0, _doc.PageCount - 1);
-            _renderer.Page = zeroBased;
+            if (doc == null) return;
+            zeroBased = Math.Clamp(zeroBased, 0, doc.PageCount - 1);
+            renderer.Page = zeroBased;
             RefreshPageUi();
-            RefreshSectionPicker();
-//            RebuildOutlineTree();
-            RebuildOutlineTree(selectId: (_props.SelectedObject as RectEntity)?.Id, ensureVisible: true);
+            RebuildOutlineTree(selectId: (props.SelectedObject as RectEntity)?.Id, ensureVisible: true);
             RebuildChildrenList();
 
-            _overlay.Invalidate();
+            overlay.Invalidate();
         }
 
         private void RefreshPageUi()
         {
-            if (_doc == null)
+            if (doc == null)
             {
-                _tbPage.Text = "1"; _lblTotal.Text = "of 0";
-                _btnFirst.Enabled = _btnPrev.Enabled = _btnNext.Enabled = _btnLast.Enabled = false;
+                tbPage.Text = "1"; lblTotal.Text = "of 0";
+                btnFirst.Enabled = btnPrev.Enabled = btnNext.Enabled = btnLast.Enabled = false;
                 return;
             }
-            _tbPage.Text = (_renderer.Page + 1).ToString();
-            _lblTotal.Text = $"of {_doc.PageCount}";
-            _btnFirst.Enabled = _btnPrev.Enabled = _renderer.Page > 0;
-            _btnNext.Enabled = _btnLast.Enabled = _renderer.Page < _doc.PageCount - 1;
+            tbPage.Text = (renderer.Page + 1).ToString();
+            lblTotal.Text = $"of {doc.PageCount}";
+            btnFirst.Enabled = btnPrev.Enabled = renderer.Page > 0;
+            btnNext.Enabled = btnLast.Enabled = renderer.Page < doc.PageCount - 1;
             UpdateZoomUi();
         }
 
         private void UpdateZoomUi()
         {
-            if (_tbZoomPct == null) return;
+            if (numericZoomPct == null) return;
 
-            _tbZoomPct.Text = _renderer.ZoomMode switch
+
+            /*
+            tbZoomPct.Text = renderer.ZoomMode switch
             {
                 PdfViewerZoomMode.FitWidth => "FitWidth",
                 PdfViewerZoomMode.FitHeight => "FitHeight",
                 _ => "FitBest"
             };
-        }
-
-        private void RefreshSectionPicker()
-        {
-            _sectionPicker.BeginUpdate();
-            _sectionPicker.Items.Clear();
-
-            var secs = _overlay.GetSectionsOnCurrentPage();
-            if (secs.Count == 0)
-            {
-                _sectionPicker.Enabled = true;
-                _sectionPicker.Items.Add("(no sections)");
-                _sectionPicker.SelectedIndex = 0;
-                _overlay.SetActiveSection(null);
-                _sectionPicker.EndUpdate();
-                return;
-            }
-
-            _sectionPicker.Enabled = true;
-
-            foreach (var s in secs)
-                _sectionPicker.Items.Add(new SectionItem { Id = s.Id, Name = s.Name });
-
-            // Try to keep same selection
-            if (!string.IsNullOrEmpty(_overlay.ActiveSectionId))
-            {
-                for (int i = 0; i < _sectionPicker.Items.Count; i++)
-                {
-                    if (_sectionPicker.Items[i] is SectionItem si && si.Id == _overlay.ActiveSectionId)
-                    {
-                        _sectionPicker.SelectedIndex = i;
-                        return;
-                    }
-                }
-            }
-
-            // Default to first
-            _sectionPicker.SelectedIndex = 0;
-            _overlay.SetActiveSection(((_sectionPicker.Items[0] as SectionItem)?.Id));
-            _sectionPicker.EndUpdate();
-        }
-
-        private class SectionItem
-        {
-            public string Id { get; set; } = "";
-            public string Name { get; set; } = "";
-            public override string ToString() => Name;
+            */
         }
 
         private void RebuildChildrenList()
         {
-            if (_childrenList == null) return;
-            _childrenList.BeginUpdate();
-            _childrenList.Items.Clear();
+            if (lstChildren == null) return;
+            lstChildren.BeginUpdate();
+            lstChildren.Items.Clear();
 
-            var sel = _props.SelectedObject as RectEntity;
+            var sel = props.SelectedObject as RectEntity;
             if (sel != null && sel.Type == RectType.Section)
             {
-                var all = _overlay.GetAllOnCurrentPage();
+                var all = overlay.GetAllOnCurrentPage();
                 var kids = all.Where(x => x.ParentId == sel.Id).OrderBy(x => x.Type).ThenBy(x => x.Name);
                 foreach (var k in kids)
-                    _childrenList.Items.Add($"{k.Type}: {k.Name}  [{Math.Round(k.Left)},{Math.Round(k.Bottom)} - {Math.Round(k.Right)},{Math.Round(k.Top)}]");
+                    lstChildren.Items.Add($"{k.Type}: {k.Name}  [{Math.Round(k.Left)},{Math.Round(k.Bottom)} - {Math.Round(k.Right)},{Math.Round(k.Top)}]");
             }
             else
             {
-                _childrenList.Items.Add("(Select a Section to see its children)");
+                lstChildren.Items.Add("(Select a Section to see its children)");
             }
 
-            _childrenList.EndUpdate();
+            lstChildren.EndUpdate();
         }
 
         private void RebuildOutlineTree(string? selectId = null, bool ensureVisible = false)
         {
-            if (_outlineTree == null) return;
+            if (treeOutline == null) return;
 
             // Capture state before rebuild
-            var expanded = CaptureExpandedNodeKeys(_outlineTree);
-            var prevSelectedId = selectId ?? (_outlineTree.SelectedNode?.Tag as RectEntity)?.Id;
-            var prevTopKey = _outlineTree.TopNode?.Name;
+            var expanded = CaptureExpandedNodeKeys(treeOutline);
+            var prevSelectedId = selectId ?? (treeOutline.SelectedNode?.Tag as RectEntity)?.Id;
+            var prevTopKey = treeOutline.TopNode?.Name;
 
-            _outlineTree.BeginUpdate();
-            _outlineTree.Nodes.Clear();
+            treeOutline.BeginUpdate();
+            treeOutline.Nodes.Clear();
 
-            var all = _overlay.GetAllOnCurrentPage();
+            var all = overlay.GetAllOnCurrentPage();
 
             // Sections (top-level)
             var sections = all.Where(x => x.Type == RectType.Section)
@@ -567,7 +359,7 @@ namespace PdfInspector.WinForms
                 foreach (var k in kids)
                     secNode.Nodes.Add(new TreeNode($"{k.Type}: {k.Name}") { Tag = k, Name = NodeKeyFor(k) });
 
-                _outlineTree.Nodes.Add(secNode);
+                treeOutline.Nodes.Add(secNode);
             }
 
             // Orphans (optional group)
@@ -579,17 +371,17 @@ namespace PdfInspector.WinForms
                 var root = new TreeNode("Ungrouped") { Name = OrphansNodeKey };
                 foreach (var k in orphans)
                     root.Nodes.Add(new TreeNode($"{k.Type}: {k.Name}") { Tag = k, Name = NodeKeyFor(k) });
-                _outlineTree.Nodes.Add(root);
+                treeOutline.Nodes.Add(root);
             }
 
             // Restore expand/collapse
-            RestoreExpandedNodeKeys(_outlineTree, expanded);
+            RestoreExpandedNodeKeys(treeOutline, expanded);
 
             // Ensure parent expanded if selected node would be hidden in a collapsed branch
             TreeNode? nodeToSelect = null;
             if (!string.IsNullOrEmpty(prevSelectedId))
             {
-                nodeToSelect = FindNode(_outlineTree, n => (n.Tag as RectEntity)?.Id == prevSelectedId);
+                nodeToSelect = FindNode(treeOutline, n => (n.Tag as RectEntity)?.Id == prevSelectedId);
                 if (nodeToSelect != null)
                 {
                     // Expand ancestors so it's visible
@@ -601,7 +393,7 @@ namespace PdfInspector.WinForms
             // Select node
             if (nodeToSelect != null)
             {
-                _outlineTree.SelectedNode = nodeToSelect;
+                treeOutline.SelectedNode = nodeToSelect;
                 if (ensureVisible) nodeToSelect.EnsureVisible();
             }
             else
@@ -609,15 +401,18 @@ namespace PdfInspector.WinForms
                 // Try to restore scroll/TopNode if selection not found
                 if (!string.IsNullOrEmpty(prevTopKey))
                 {
-                    var top = FindNode(_outlineTree, n => n.Name == prevTopKey);
-                    if (top != null) _outlineTree.TopNode = top;
+                    var top = FindNode(treeOutline, n => n.Name == prevTopKey);
+                    if (top != null) treeOutline.TopNode = top;
                 }
             }
 
-            _outlineTree.EndUpdate();
+            treeOutline.EndUpdate();
         }
 
         // --- Outline state helpers ---
+        private static string NodeKeyFor(RectEntity r) => $"{r.Type}:{r.Id}";
+        private const string OrphansNodeKey = "OrphansRoot";
+
         private HashSet<string> CaptureExpandedNodeKeys(TreeView tv)
         {
             var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -641,9 +436,6 @@ namespace PdfInspector.WinForms
             foreach (TreeNode n in tv.Nodes) Walk(n);
         }
 
-        private static string NodeKeyFor(RectEntity r) => $"{r.Type}:{r.Id}";
-        private const string OrphansNodeKey = "OrphansRoot";
-
         // Find a node by a predicate (by Id, etc.)
         private TreeNode? FindNode(TreeView tv, Func<TreeNode, bool> match)
         {
@@ -658,5 +450,122 @@ namespace PdfInspector.WinForms
             foreach (TreeNode n in tv.Nodes) if (DFS(n)) break;
             return found;
         }
+
+        private int PreloadFromPdf(string pdfPath, int page, bool includeText, bool includeRects)
+        {
+            var list = template.ForPage(page);  // page list to populate
+
+            int before = list.Count;
+
+            // ---- TEXT SPANS --------------------------------------------------------
+            if (includeText)
+            {
+                // Request ONLY this page so we can label rects correctly
+                var spans = _extractor.GetTextSpans(pdfPath, page);
+
+                foreach (var t in spans)
+                {
+                    // tiny filter to skip noise
+                    float w = Math.Abs(t.Right - t.Left);
+                    float h = Math.Abs(t.Top - t.Bottom);
+                    if (w < 2 || h < 2) continue; // tweak thresholds as you like
+
+                    var r = new RectEntity
+                    {
+                        Left = t.Left,
+                        Right = t.Right,
+                        Top = t.Top,
+                        Bottom = t.Bottom,
+                        // Use a short display name; you can keep full text in Props later if needed
+                        Name = MakeShortName(t.Text),
+                        Type = RectType.Value,           // or Placeholder – your choice
+                        ParentId = null,                 // you can auto-assign later
+                        Props = new RectProps()
+                    };
+
+                    RoundToInt(r);               // optional: snap to “grid” as you prefer
+                    EnsureUniqueNameScoped(list, r);
+                    list.Add(r);
+                }
+            }
+
+            // ---- VECTOR RECTANGLES (when you implement them) -----------------------
+            if (includeRects)
+            {
+                var rects = _extractor.GetRectangles(pdfPath, page);
+                foreach (var v in rects)
+                {
+                    float w = Math.Abs(v.Right - v.Left);
+                    float h = Math.Abs(v.Top - v.Bottom);
+                    if (w < 2 || h < 2) continue;
+
+                    var r = new RectEntity
+                    {
+                        Left = v.Left,
+                        Right = v.Right,
+                        Top = v.Top,
+                        Bottom = v.Bottom,
+                        Name = "Box",
+                        Type = RectType.Section,     // or Table / Section depending on your heuristics
+                        ParentId = null,
+                        Props = new RectProps()
+                    };
+
+                    RoundToInt(r);
+                    EnsureUniqueNameScoped(list, r);
+                    list.Add(r);
+                }
+            }
+
+            // Update overlay template (if you reassign _template elsewhere)
+            overlay.SetTemplate(template);
+
+            return list.Count - before;
+        }
+
+        private static string MakeShortName(string? text)
+        {
+            if (string.IsNullOrWhiteSpace(text)) return "Value";
+            var t = text.Trim().Replace("\r", " ").Replace("\n", " ");
+            return t.Length <= 24 ? t : t.Substring(0, 24) + "…";
+        }
+
+        private static void RoundToInt(RectEntity r)
+        {
+            r.Left = (float)Math.Round(r.Left);
+            r.Right = (float)Math.Round(r.Right);
+            r.Top = (float)Math.Round(r.Top);
+            r.Bottom = (float)Math.Round(r.Bottom);
+        }
+
+        // Scoped uniqueness: Sections by section-scope; Elements by sibling scope
+        private static void EnsureUniqueNameScoped(List<RectEntity> pageList, RectEntity r)
+        {
+            // Section names unique among sections
+            if (r.Type == RectType.Section)
+            {
+                string baseName = string.IsNullOrWhiteSpace(r.Name) ? "Section" : r.Name.Trim();
+                string cand = baseName; int i = 1;
+                while (pageList.Any(x => !ReferenceEquals(x, r) && x.Type == RectType.Section &&
+                                         string.Equals(x.Name, cand, StringComparison.OrdinalIgnoreCase)))
+                    cand = $"{baseName}_{++i}";
+                r.Name = cand;
+                return;
+            }
+
+            // Elements: unique within same ParentId
+            string baseName2 = string.IsNullOrWhiteSpace(r.Name) ? r.Type.ToString() : r.Name.Trim();
+            string scope = r.ParentId ?? "__PAGE__ORPHANS__";
+            string cand2 = baseName2; int j = 1;
+
+            while (pageList.Any(x => !ReferenceEquals(x, r) &&
+                                     (x.ParentId ?? "__PAGE__ORPHANS__") == scope &&
+                                     string.Equals(x.Name, cand2, StringComparison.OrdinalIgnoreCase)))
+                cand2 = $"{baseName2}_{++j}";
+
+            r.Name = cand2;
+        }
+
+
     }
 }

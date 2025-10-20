@@ -11,7 +11,7 @@ namespace PdfInspector.WinForms
         {
             ApplicationConfiguration.Initialize();
 //            Application.Run(new MainForm());
-            Application.Run(new MainForm2());
+            Application.Run(new MainForm());
         }
     }
 }

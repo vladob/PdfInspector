@@ -15,5 +15,6 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\PdfInspector.Core\PdfInspector.Core.csproj" />
+    <ProjectReference Include="..\PdfInspector.Domain\PdfInspector.Domain.csproj" />
   </ItemGroup>
 </Project>
