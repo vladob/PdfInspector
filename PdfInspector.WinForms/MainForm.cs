@@ -112,10 +112,9 @@ namespace PdfInspector.WinForms
                 props.SelectedObject = sel;
                 RebuildChildrenList();
 
+                //SelectChild(e => e.Id == sel.Id);
                 //.Where(x => x.ParentId == sel.Id);
             }
-
-
         }
 
         private void OnOverlay_TemplateChanged()
@@ -225,6 +224,8 @@ namespace PdfInspector.WinForms
         private void OnNumericZoomPct_ValueChanged(object sender, EventArgs e)
         {
             renderer.Zoom = (double)numericZoomPct.Value / 100.0;
+            //renderer.Invalidate();
+            overlay.Bounds = renderer.DisplayRectangle;
             overlay.Invalidate();
         }
 
@@ -254,7 +255,10 @@ namespace PdfInspector.WinForms
             RebuildChildrenList();
             RebuildOutlineTree(selectId: (props.SelectedObject as RectEntity)?.Id, ensureVisible: true);
 
-            lstChildren.SelectedIndex = 0;
+            if (_childrenBacking.Count > 0)
+            {
+                lstChildren.SelectedIndex = 0;   // triggers your existing handlers -> overlay draw + props
+            }
             //renderer.PerformLayout();
             //overlay.Invalidate();
             //overlay.Update();
@@ -451,6 +455,7 @@ namespace PdfInspector.WinForms
                     // Expand ancestors so it's visible
                     var p = nodeToSelect.Parent;
                     while (p != null) { p.Expand(); p = p.Parent; }
+                    SelectChild(e => e.Id == prevSelectedId);
                 }
             }
 
@@ -513,6 +518,24 @@ namespace PdfInspector.WinForms
             }
             foreach (TreeNode n in tv.Nodes) if (DFS(n)) break;
             return found;
+        }
+
+        private int FindChildIndex(Func<RectEntity, bool> match)
+        {
+            for (int i = 0; i < _childrenBacking.Count; i++)
+                if (match(_childrenBacking[i])) return i;
+            return -1;
+        }
+
+        private bool SelectChild(Func<RectEntity, bool> match, bool ensureVisible = true)
+        {
+            int i = FindChildIndex(match);
+            if (i >= 0)
+            {
+                lastselectedChiledrenIndex = i;
+                lstChildren.SelectedIndex = i;                // fires your selection handler
+            }
+            return true;
         }
 
         private int PreloadFromPdf(string pdfPath, int page, bool includeText, bool includeRects)
