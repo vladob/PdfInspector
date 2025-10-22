@@ -58,10 +58,6 @@ namespace PdfInspector.WinForms
             numericZoomPct = new NumericUpDown();
             lblTheme = new Label();
             themeCombo = new ComboBox();
-            UpDownVoffest = new NumericUpDown();
-            UpDownVfactor = new NumericUpDown();
-            UpDownHoffest = new NumericUpDown();
-            UpDownHfactor = new NumericUpDown();
             split = new SplitContainer();
             rightSplit = new SplitContainer();
             props = new PropertyGrid();
@@ -73,10 +69,6 @@ namespace PdfInspector.WinForms
             Menu.SuspendLayout();
             Toolbar.SuspendLayout();
             ((System.ComponentModel.ISupportInitialize)numericZoomPct).BeginInit();
-            ((System.ComponentModel.ISupportInitialize)UpDownVoffest).BeginInit();
-            ((System.ComponentModel.ISupportInitialize)UpDownVfactor).BeginInit();
-            ((System.ComponentModel.ISupportInitialize)UpDownHoffest).BeginInit();
-            ((System.ComponentModel.ISupportInitialize)UpDownHfactor).BeginInit();
             ((System.ComponentModel.ISupportInitialize)split).BeginInit();
             split.Panel2.SuspendLayout();
             split.SuspendLayout();
@@ -179,10 +171,6 @@ namespace PdfInspector.WinForms
             Toolbar.Controls.Add(numericZoomPct);
             Toolbar.Controls.Add(lblTheme);
             Toolbar.Controls.Add(themeCombo);
-            Toolbar.Controls.Add(UpDownVoffest);
-            Toolbar.Controls.Add(UpDownVfactor);
-            Toolbar.Controls.Add(UpDownHoffest);
-            Toolbar.Controls.Add(UpDownHfactor);
             Toolbar.Dock = DockStyle.Top;
             Toolbar.Location = new Point(0, 24);
             Toolbar.Margin = new Padding(0);
@@ -371,46 +359,6 @@ namespace PdfInspector.WinForms
             themeCombo.TabIndex = 14;
             themeCombo.SelectedIndexChanged += OnThemeCombo_Changed;
             // 
-            // UpDownVoffest
-            // 
-            UpDownVoffest.Location = new Point(977, 7);
-            UpDownVoffest.Maximum = new decimal(new int[] { 50, 0, 0, 0 });
-            UpDownVoffest.Minimum = new decimal(new int[] { 50, 0, 0, int.MinValue });
-            UpDownVoffest.Name = "UpDownVoffest";
-            UpDownVoffest.Size = new Size(52, 23);
-            UpDownVoffest.TabIndex = 17;
-            UpDownVoffest.ValueChanged += OnDisplacementChanged;
-            // 
-            // UpDownVfactor
-            // 
-            UpDownVfactor.Location = new Point(1035, 7);
-            UpDownVfactor.Maximum = new decimal(new int[] { 120, 0, 0, 0 });
-            UpDownVfactor.Minimum = new decimal(new int[] { 80, 0, 0, int.MinValue });
-            UpDownVfactor.Name = "UpDownVfactor";
-            UpDownVfactor.Size = new Size(52, 23);
-            UpDownVfactor.TabIndex = 18;
-            UpDownVfactor.ValueChanged += OnDisplacementChanged;
-            // 
-            // UpDownHoffest
-            // 
-            UpDownHoffest.Location = new Point(1093, 7);
-            UpDownHoffest.Maximum = new decimal(new int[] { 50, 0, 0, 0 });
-            UpDownHoffest.Minimum = new decimal(new int[] { 50, 0, 0, int.MinValue });
-            UpDownHoffest.Name = "UpDownHoffest";
-            UpDownHoffest.Size = new Size(52, 23);
-            UpDownHoffest.TabIndex = 19;
-            UpDownHoffest.ValueChanged += OnDisplacementChanged;
-            // 
-            // UpDownHfactor
-            // 
-            UpDownHfactor.Location = new Point(1151, 7);
-            UpDownHfactor.Maximum = new decimal(new int[] { 120, 0, 0, 0 });
-            UpDownHfactor.Minimum = new decimal(new int[] { 80, 0, 0, int.MinValue });
-            UpDownHfactor.Name = "UpDownHfactor";
-            UpDownHfactor.Size = new Size(52, 23);
-            UpDownHfactor.TabIndex = 20;
-            UpDownHfactor.ValueChanged += OnDisplacementChanged;
-            // 
             // split
             // 
             split.Dock = DockStyle.Fill;
@@ -485,6 +433,7 @@ namespace PdfInspector.WinForms
             lstChildren.Name = "lstChildren";
             lstChildren.Size = new Size(441, 172);
             lstChildren.TabIndex = 0;
+            lstChildren.SelectedIndexChanged += OnChildren_SelectedIndexChanged;
             // 
             // tabOutline
             // 
@@ -506,7 +455,7 @@ namespace PdfInspector.WinForms
             treeOutline.ShowNodeToolTips = true;
             treeOutline.Size = new Size(441, 172);
             treeOutline.TabIndex = 0;
-            treeOutline.NodeMouseDoubleClick += OnNode_MouseDoubleClick;
+            treeOutline.NodeMouseClick += OnNode_MouseClick;
             // 
             // MainForm
             // 
@@ -524,10 +473,6 @@ namespace PdfInspector.WinForms
             Toolbar.ResumeLayout(false);
             Toolbar.PerformLayout();
             ((System.ComponentModel.ISupportInitialize)numericZoomPct).EndInit();
-            ((System.ComponentModel.ISupportInitialize)UpDownVoffest).EndInit();
-            ((System.ComponentModel.ISupportInitialize)UpDownVfactor).EndInit();
-            ((System.ComponentModel.ISupportInitialize)UpDownHoffest).EndInit();
-            ((System.ComponentModel.ISupportInitialize)UpDownHfactor).EndInit();
             split.Panel2.ResumeLayout(false);
             ((System.ComponentModel.ISupportInitialize)split).EndInit();
             split.ResumeLayout(false);
@@ -579,9 +524,5 @@ namespace PdfInspector.WinForms
         private NumericUpDown numericZoomPct;
         private ToolStripMenuItem toolsToolStripMenuItem;
         private ToolStripMenuItem PreloadFromPdfMenuItem;
-        private NumericUpDown UpDownVoffest;
-        private NumericUpDown UpDownVfactor;
-        private NumericUpDown UpDownHoffest;
-        private NumericUpDown UpDownHfactor;
     }
 }

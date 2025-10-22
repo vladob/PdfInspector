@@ -6,6 +6,7 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Data;
+using System.Diagnostics;
 using System.Drawing;
 using System.Linq;
 using System.Text;
@@ -24,6 +25,10 @@ namespace PdfInspector.WinForms
         private TemplateModel template = new();
 
         private string? _lastSelectedId;
+
+        private List<RectEntity> _childrenBacking = new();
+
+        private int lastselectedChiledrenIndex = -1;
 
         public MainForm()
         {
@@ -57,6 +62,7 @@ namespace PdfInspector.WinForms
             renderer.Scroll += (_, __) => overlay.Invalidate(); // keep overlay in sync, maybe unnecesary since we parent it
             renderer.Resize += (_, __) => overlay.Invalidate();
             renderer.MouseWheel += (_, __) => overlay.Invalidate(); // some builds only fire Wheel
+            renderer.Layout += (_, __) => overlay.Invalidate();
 
             overlay.SelectionChanged += OnOverlay_SelectionChanged;
             overlay.TemplateChanged += OnOverlay_TemplateChanged;
@@ -103,10 +109,13 @@ namespace PdfInspector.WinForms
                 sel.ParentName = !string.IsNullOrEmpty(sel.ParentId)
                     ? overlay.GetSectionById(sel.ParentId!)?.Name
                     : null;
+                props.SelectedObject = sel;
+                RebuildChildrenList();
+
+                //.Where(x => x.ParentId == sel.Id);
             }
 
-            props.SelectedObject = sel;
-            RebuildChildrenList();
+
         }
 
         private void OnOverlay_TemplateChanged()
@@ -115,25 +124,25 @@ namespace PdfInspector.WinForms
             RebuildOutlineTree(selectId: (props.SelectedObject as RectEntity)?.Id, ensureVisible: true);
         }
 
-        private void OnNode_MouseDoubleClick(object sender, TreeNodeMouseClickEventArgs e)
+        private void OnNode_MouseClick(object sender, TreeNodeMouseClickEventArgs e)
         {
+            if (e.Node?.Tag is RectEntity r)
             {
-                if (e.Node?.Tag is RectEntity r)
-                {
-                    // Ensure we’re in Elements mode so dimming/selection behaves as intended
-                    if (!rbElements.Checked)
-                    {
-                        rbElements.Checked = true; // triggers SetMode(Elements) via handler
-                    }
+                SelectItemInList(r);
+            }
+        }
 
-                    // Select on canvas and (if element) activate its parent section
-                    overlay.SelectById(r.Id, ensureActiveSectionForElements: true);
+        private void OnChildren_SelectedIndexChanged(object? sender, EventArgs e)
+        {
+            if (lastselectedChiledrenIndex != lstChildren.SelectedIndex)
+            {
+                int i = lstChildren.SelectedIndex;
+                lastselectedChiledrenIndex = i;
+                if (i >= 0 && i < _childrenBacking.Count)
+                    SelectItemInList(_childrenBacking[i]);
+                //Debug.Print(i.ToString());
 
-                    // Update property grid and section picker UI
-                    props.SelectedObject = r;
-                    //RefreshSectionPicker();   // reflects possibly changed ActiveSection
-                    overlay.Invalidate();
-                }
+                lstChildren.SelectedIndex = i;
             }
         }
 
@@ -216,22 +225,16 @@ namespace PdfInspector.WinForms
         private void OnNumericZoomPct_ValueChanged(object sender, EventArgs e)
         {
             renderer.Zoom = (double)numericZoomPct.Value / 100.0;
-        }
-
-        private void OnDisplacementChanged(object sender, EventArgs e)
-        {
-            overlay.displX = (int)UpDownHoffest.Value;
-            overlay.displY = (int)UpDownVoffest.Value;
-            overlay.coefH = (double)(1 + UpDownHfactor.Value / 1000);
-            overlay.coefV = (double)(1 + UpDownVfactor.Value / 1000);
-            renderer.Invalidate();
+            overlay.Invalidate();
         }
 
         private void cmdPreloadFromPdf_Click(object sender, EventArgs e)
         {
             if (string.IsNullOrWhiteSpace(currentPdfPath) || !System.IO.File.Exists(currentPdfPath))
             {
-                MessageBox.Show("Open a PDF first.", "PDFInspector", MessageBoxButtons.OK, MessageBoxIcon.Information);
+//                MessageBox.Show(this, "Open a PDF first.", "PDFInspector", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                UiHelpers.ShowMessageBoxCentered(this, $"Open a PDF first.", "PDFInspector");
+
                 return;
             }
 
@@ -241,9 +244,22 @@ namespace PdfInspector.WinForms
 
             int added = PreloadFromPdf(currentPdfPath, page, includeText, includeRects);
 
-            overlay.Invalidate();
-            MessageBox.Show($"Preloaded {added} items from page {page}.", "PDFInspector",
-                            MessageBoxButtons.OK, MessageBoxIcon.Information);
+            // reflect the new data immediately
+            overlay.SetTemplate(template);
+
+            // show everything after preload (including orphans)
+            overlay.ActiveSectionId = null;
+
+            // refresh panes now
+            RebuildChildrenList();
+            RebuildOutlineTree(selectId: (props.SelectedObject as RectEntity)?.Id, ensureVisible: true);
+
+            lstChildren.SelectedIndex = 0;
+            //renderer.PerformLayout();
+            //overlay.Invalidate();
+            //overlay.Update();
+            //            MessageBox.Show(this, $"Preloaded {added} items from page {page}.", "PDFInspector", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            UiHelpers.ShowMessageBoxCentered(this, $"Preloaded {added} items from page {page}.", "PDFInspector");
         }
 
         private void CloseApp(object sender, EventArgs e)
@@ -322,21 +338,60 @@ namespace PdfInspector.WinForms
             if (lstChildren == null) return;
             lstChildren.BeginUpdate();
             lstChildren.Items.Clear();
+            _childrenBacking.Clear();
 
             var sel = props.SelectedObject as RectEntity;
             if (sel != null && sel.Type == RectType.Section)
             {
                 var all = overlay.GetAllOnCurrentPage();
-                var kids = all.Where(x => x.ParentId == sel.Id).OrderBy(x => x.Type).ThenBy(x => x.Name);
+                //var kids = all.Where(x => x.ParentId == sel.Id).OrderBy(x => x.Type).ThenBy(x => x.Name);
+                var kids = all.Where(x => x.ParentId == sel.Id).OrderByDescending(x => x.Top).ThenBy(x => x.Left).ToList();
+
                 foreach (var k in kids)
-                    lstChildren.Items.Add($"{k.Type}: {k.Name}  [{Math.Round(k.Left)},{Math.Round(k.Bottom)} - {Math.Round(k.Right)},{Math.Round(k.Top)}]");
+                {
+                    _childrenBacking.Add(k);
+                    lstChildren.Items.Add($"{k.Type}: {k.Name}");
+                }
             }
             else
             {
-                lstChildren.Items.Add("(Select a Section to see its children)");
+                // Show ORPHANS when no section is selected (your point #3)
+                var pageAll = overlay.GetAllOnCurrentPage();
+                var orphans = pageAll.Where(x => x.Type != RectType.Section && x.ParentId == null)
+                                     .OrderByDescending(x => x.Top).ThenBy(x => x.Left).ToList();
+
+                if (orphans.Count == 0)
+                {
+                    lstChildren.Items.Add("(Select a Section to see its children)");
+                }
+                else
+                {
+                    foreach (var k in orphans)
+                    {
+                        _childrenBacking.Add(k);
+                        lstChildren.Items.Add($"{k.Type}: {k.Name}");
+                    }
+                }
             }
 
             lstChildren.EndUpdate();
+        }
+
+        private void SelectItemInList(RectEntity r)
+        {
+            // Ensure we’re in Elements mode so dimming/selection behaves as intended
+            if (!rbElements.Checked)
+            {
+                rbElements.Checked = true; // triggers SetMode(Elements) via handler
+            }
+
+            // Select on canvas and (if element) activate its parent section
+            overlay.SelectById(r.Id, ensureActiveSectionForElements: true);
+
+            // Update property grid and section picker UI
+            props.SelectedObject = r;
+            //RefreshSectionPicker();   // reflects possibly changed ActiveSection
+            overlay.Invalidate();
         }
 
         private void RebuildOutlineTree(string? selectId = null, bool ensureVisible = false)
@@ -574,7 +629,5 @@ namespace PdfInspector.WinForms
 
             r.Name = cand2;
         }
-
-
     }
 }

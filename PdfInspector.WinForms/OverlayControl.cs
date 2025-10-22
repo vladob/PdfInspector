@@ -831,16 +831,13 @@ namespace PdfInspector.WinForms
             {
                 PdfViewerZoomMode.FitWidth => _renderer.ClientSize.Width / pageSize.Width,
                 PdfViewerZoomMode.FitHeight => _renderer.ClientSize.Height / pageSize.Height,
-                PdfViewerZoomMode.FitBest => Math.Min(
-                    _renderer.ClientSize.Width / pageSize.Width,
-                    _renderer.ClientSize.Height / pageSize.Height),
-                _ => 1.0
+                PdfViewerZoomMode.FitBest => Math.Min(_renderer.ClientSize.Width / pageSize.Width,_renderer.ClientSize.Height / pageSize.Height),_ => 1.0
             };
 
             double scale = _renderer.ZoomMode switch
             {
                 PdfViewerZoomMode.FitWidth => (_renderer.ClientSize.Width - 16) / pageSize.Width,
-                PdfViewerZoomMode.FitHeight => (_renderer.ClientSize.Height - 15) / pageSize.Height,
+                PdfViewerZoomMode.FitHeight => (_renderer.ClientSize.Height - 16) / pageSize.Height,
                 PdfViewerZoomMode.FitBest => Math.Min(
                     _renderer.ClientSize.Width / pageSize.Width,
                     _renderer.ClientSize.Height / pageSize.Height),
@@ -851,11 +848,6 @@ namespace PdfInspector.WinForms
             //scale = _renderer.Zoom * scale;
             scale = _renderer.Zoom * scale; //* 0.985;
 
-
-
-
-            //int renderW = (int)Math.Round(pageSize.Width * scale * coefH);
-            //int renderH = (int)Math.Round(pageSize.Height * scale * coefV);
             int renderW = (int)Math.Round(pageSize.Width * scale);
             int renderH = (int)Math.Round(pageSize.Height * scale);
 
@@ -873,9 +865,6 @@ namespace PdfInspector.WinForms
                 Debug.Print($"GetPageBoundsOnScreen: pageSize=({pageSize.Width},{pageSize.Height}), scale={scale}, render=({renderW},{renderH}), offset=({offsetX},{offsetY})");
                 lastZoom = _renderer.Zoom;
             }
-
-
-
             return new Rectangle(offsetX, offsetY, renderW, renderH);
         }
 
