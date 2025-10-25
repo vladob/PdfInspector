@@ -40,7 +40,8 @@ namespace PdfInspector.WinForms
             toolStripSeparator2 = new ToolStripSeparator();
             miExit = new ToolStripMenuItem();
             toolsToolStripMenuItem = new ToolStripMenuItem();
-            PreloadFromPdfMenuItem = new ToolStripMenuItem();
+            MenuItemPreloadTextsFromPdf = new ToolStripMenuItem();
+            MenuItemPreloadShapesFromPdf = new ToolStripMenuItem();
             Toolbar = new FlowLayoutPanel();
             lblMode = new Label();
             rbSections = new RadioButton();
@@ -139,17 +140,24 @@ namespace PdfInspector.WinForms
             // 
             // toolsToolStripMenuItem
             // 
-            toolsToolStripMenuItem.DropDownItems.AddRange(new ToolStripItem[] { PreloadFromPdfMenuItem });
+            toolsToolStripMenuItem.DropDownItems.AddRange(new ToolStripItem[] { MenuItemPreloadTextsFromPdf, MenuItemPreloadShapesFromPdf });
             toolsToolStripMenuItem.Name = "toolsToolStripMenuItem";
             toolsToolStripMenuItem.Size = new Size(46, 20);
             toolsToolStripMenuItem.Text = "Tools";
             // 
-            // PreloadFromPdfMenuItem
+            // MenuItemPreloadTextsFromPdf
             // 
-            PreloadFromPdfMenuItem.Name = "PreloadFromPdfMenuItem";
-            PreloadFromPdfMenuItem.Size = new Size(176, 22);
-            PreloadFromPdfMenuItem.Text = "Preload from PDF...";
-            PreloadFromPdfMenuItem.Click += cmdPreloadFromPdf_Click;
+            MenuItemPreloadTextsFromPdf.Name = "MenuItemPreloadTextsFromPdf";
+            MenuItemPreloadTextsFromPdf.Size = new Size(215, 22);
+            MenuItemPreloadTextsFromPdf.Text = "Preload texts from PDF...";
+            MenuItemPreloadTextsFromPdf.Click += cmdPreloadFromPdf_Click;
+            // 
+            // MenuItemPreloadShapesFromPdf
+            // 
+            MenuItemPreloadShapesFromPdf.Name = "MenuItemPreloadShapesFromPdf";
+            MenuItemPreloadShapesFromPdf.Size = new Size(215, 22);
+            MenuItemPreloadShapesFromPdf.Text = "Preload shapes from PDF...";
+            MenuItemPreloadShapesFromPdf.Click += MenuItemPreloadShapesFromPdf_Click;
             // 
             // Toolbar
             // 
@@ -523,6 +531,7 @@ namespace PdfInspector.WinForms
         private TextBox tbPage;
         private NumericUpDown numericZoomPct;
         private ToolStripMenuItem toolsToolStripMenuItem;
-        private ToolStripMenuItem PreloadFromPdfMenuItem;
+        private ToolStripMenuItem MenuItemPreloadTextsFromPdf;
+        private ToolStripMenuItem MenuItemPreloadShapesFromPdf;
     }
 }

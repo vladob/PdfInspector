@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using iText.Kernel.Geom;
@@ -62,23 +62,26 @@ namespace PdfInspector.Core.Parsing
 
                     if (pts.Count == 1)
                     {
+                        // simple line segment (end point)
                         var p = TransformPoint(pts[0], info.GetCtm());
                         segments.Add(new PathSegment(PathOperation.LineTo, p.Get(0), p.Get(1)));
                     }
                     else if (pts.Count == 2)
                     {
-                        // Quadratic-like / two control points provided by iText; treat conservatively as CurveTo with X2/Y2 only
-                        var p1 = TransformPoint(pts[0], info.GetCtm());
+                        // In iText 9.x, lines may report two base points (start,end).
+                        // Treat as a line to the SECOND point (we already emitted a MoveTo for the first).
                         var p2 = TransformPoint(pts[1], info.GetCtm());
-                        segments.Add(new PathSegment(PathOperation.CurveTo, p1.Get(0), p1.Get(1), p2.Get(0), p2.Get(1)));
+                        segments.Add(new PathSegment(PathOperation.LineTo, p2.Get(0), p2.Get(1)));
                     }
                     else if (pts.Count >= 3)
                     {
+                        // true cubic (or higher) curve → only case we mark as CurveTo
                         var p1 = TransformPoint(pts[0], info.GetCtm());
                         var p2 = TransformPoint(pts[1], info.GetCtm());
                         var p3 = TransformPoint(pts[2], info.GetCtm());
                         segments.Add(new PathSegment(PathOperation.CurveTo, p1.Get(0), p1.Get(1), p2.Get(0), p2.Get(1), p3.Get(0), p3.Get(1)));
                     }
+
                 }
 
                 // If the subpath is closed, add a ClosePath marker
@@ -88,7 +91,7 @@ namespace PdfInspector.Core.Parsing
                 }
             }
 
-            // Style info (APIs moved in 9.x; use what�s still available)
+            // Style info (APIs moved in 9.x; use what’s still available)
             // Line width is still accessible; dash pattern access is more involved in 9.x,
             // so we omit dash details for now.
             float lineWidth;
@@ -117,7 +120,11 @@ namespace PdfInspector.Core.Parsing
                 DashPhase: 0
             );
 
-            _currentPageShapes.Add(new PathShape { Page = _pageIndex, Style = style, Segments = segments });
+            var shape = new PathShape { Page = _pageIndex, Style = style };
+            shape.Segments.AddRange(segments);
+            _currentPageShapes.Add(shape);
+
+            //_currentPageShapes.Add(new PathShape { Page = _pageIndex, Style = style, Segments = segments });
         }
 
         public ICollection<EventType> GetSupportedEvents() => new[] { EventType.RENDER_PATH };

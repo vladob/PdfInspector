@@ -1,10 +1,11 @@
-﻿using System.Collections.Generic;
-using iText.Kernel.Pdf;
+﻿using iText.Kernel.Pdf;
 using iText.Kernel.Pdf.Canvas.Parser;
 using iText.Kernel.Pdf.Canvas.Parser.Data;
 using iText.Kernel.Pdf.Canvas.Parser.Listener;
-using PdfInspector.Domain;
+using PdfInspector.Core.Model;
 using PdfInspector.Core.Parsing;
+using PdfInspector.Domain;
+using System.Collections.Generic;
 
 namespace PdfInspector.Core.Extraction
 {
@@ -14,6 +15,55 @@ namespace PdfInspector.Core.Extraction
     /// </summary>
     public sealed class IText7Extractor : IPdfGeometryExtractor
     {
+        /// <summary>
+        /// Capture vector paths (stroke/fill) with PathCaptureListener.
+        /// Coordinates are in PDF points, page space.
+        /// </summary>
+        public static List<PathShape> GetPaths(string pdfPath, int? page = null)
+        {
+            var shapes = new List<PathShape>();
+
+            using var reader = new PdfReader(pdfPath);
+            using var pdf = new PdfDocument(reader);
+
+            
+
+            if (page.HasValue)
+            {
+                int p = page.Value; // 1-based
+                var listener = new PathCaptureListener();
+                var proc = new PdfCanvasProcessor(listener);
+                proc.ProcessPageContent(pdf.GetPage(p));
+
+                shapes.AddRange(listener.Shapes);
+            }
+            else
+            {
+                int total = pdf.GetNumberOfPages();
+                for (int p = 1; p <= total; p++)
+                {
+                    var listener = new PathCaptureListener();
+                    var proc = new PdfCanvasProcessor(listener);
+                    proc.ProcessPageContent(pdf.GetPage(p));
+                    shapes.AddRange(listener.Shapes);
+                }
+            }
+
+            // Make sure the Page number is set (if your listener didn’t already do it)
+            for (int i = 0; i < shapes.Count; i++)
+            {
+                if (shapes[i].Page == 0)
+                {
+                    // If you need to tag page numbers, you can do so in the listener itself.
+                    // Left here as a reminder: set Page inside PathCaptureListener during capture.
+                }
+            }
+
+            return shapes;
+        }
+        
+
+
         public IReadOnlyList<TextSpan> GetTextSpans(string pdfPath, int? page = null)
         {
             var result = new List<TextSpan>();
