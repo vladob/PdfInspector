@@ -36,7 +36,11 @@ namespace PdfInspector.WinForms
         // Children of Table
         ColumnHeader,
         Column,
-        MultilineColumn
+        MultilineColumn,
+
+        // Shapes
+        VerticalLine,
+        HorizontalLine
     }
 
     public enum Justify { Left, Center, Right }

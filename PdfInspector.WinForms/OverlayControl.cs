@@ -562,6 +562,8 @@ namespace PdfInspector.WinForms
                     RectType.ColumnHeader => (Color.OrangeRed, new Pen(Color.OrangeRed, selected ? 2f : 1.5f)),
                     RectType.Column => (Color.DarkOrange, new Pen(Color.DarkOrange, selected ? 2f : 1.5f)),
                     RectType.MultilineColumn => (Color.Sienna, new Pen(Color.Sienna, selected ? 2f : 1.5f)),
+                    RectType.VerticalLine => (Color.ForestGreen, new Pen(Color.ForestGreen, selected ? 2f : 1.5f)),
+                    RectType.HorizontalLine => (Color.DodgerBlue, new Pen(Color.DodgerBlue, selected ? 2f : 1.5f)),
                     _ => (Color.Gray, Pens.Gray)
                 };
             }
@@ -579,6 +581,8 @@ namespace PdfInspector.WinForms
                 RectType.ColumnHeader => (Color.OrangeRed, new Pen(Color.OrangeRed, selected ? 2f : 1.5f)),
                 RectType.Column => (Color.DarkOrange, new Pen(Color.DarkOrange, selected ? 2f : 1.5f)),
                 RectType.MultilineColumn => (Color.Chocolate, new Pen(Color.Chocolate, selected ? 2f : 1.5f)),
+                RectType.VerticalLine => (Color.LimeGreen, new Pen(Color.LimeGreen, selected ? 2f : 1.5f)),
+                RectType.HorizontalLine => (Color.DeepSkyBlue, new Pen(Color.DeepSkyBlue, selected ? 2f : 1.5f)),
                 _ => (Color.Gray, Pens.Gray)
             };
         }
