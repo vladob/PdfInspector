@@ -37,6 +37,31 @@ namespace PdfInspector.WinForms
 
         private int lastselectedChiledrenIndex = -1;
 
+        public enum ShapeVisibility
+        {
+            Visible,
+            Hidden,
+            All
+        };
+        public enum ShapeRetrievalMode
+        {
+            Rectangles,
+            Lines,
+            All
+        };
+        public record ShapePreloadOptions
+        {
+            public bool CaptureThinBoxesAsLines { get; set; } = true;
+            public bool ConsolidateCollinearSegments { get; set; } = true;
+            public ShapeVisibility Visibility { get; set; } = ShapeVisibility.Visible;
+            public ShapeRetrievalMode Retrieval { get; set; } = ShapeRetrievalMode.All;
+        }
+        ShapePreloadOptions opts;
+
+        private static float F(float? v) => v.GetValueOrDefault();
+        private static bool B(bool? v) => v.GetValueOrDefault();
+        private static bool Visible(PathSegment s)  => (B(s.Stroke) && F(s.LineWidth) > 0f) || B(s.Fill);
+
         public MainForm()
         {
             InitializeComponent();
@@ -46,6 +71,14 @@ namespace PdfInspector.WinForms
 
         private void InitializeAditionalComponents()
         {
+            opts = new ShapePreloadOptions
+            {
+                CaptureThinBoxesAsLines = true,
+                ConsolidateCollinearSegments = true,
+                Visibility = ShapeVisibility.Visible, // Visible | Hidden | All
+                Retrieval = ShapeRetrievalMode.All    // Rectangles | Lines | All
+            };
+
             renderer = new PdfRenderer
             {
                 Dock = DockStyle.Fill,
@@ -280,6 +313,61 @@ namespace PdfInspector.WinForms
 
         private async void MenuItemPreloadShapesFromPdf_Click(object sender, EventArgs e)
         {
+            int currentPageOneBased = (renderer?.Page ?? 0) + 1;
+
+            var shapes = PathCaptureProcessor.CaptureAll(currentPdfPath, currentPageOneBased);
+
+            //template.Pages.Clear(); 
+
+            // visibility filter
+            IEnumerable<CapturedShape> FilterByVisibility(IEnumerable<CapturedShape> s) => opts.Visibility switch
+            {
+                ShapeVisibility.Visible => s.Where(x => B(x.Visible)),
+                ShapeVisibility.Hidden => s.Where(x => !B(x.Visible)),
+                _ => s
+            };
+
+            // retrieval filter
+            IEnumerable<CapturedShape> FilterByRetrieval(IEnumerable<CapturedShape> s) => opts.Retrieval switch
+            {
+                ShapeRetrievalMode.Rectangles => s.Where(x => x.Kind == ShapeKind.Rectangle),
+                ShapeRetrievalMode.Lines => s.Where(x => x.Kind is ShapeKind.LineH or ShapeKind.LineV),
+                _ => s
+            };
+
+            var ready = FilterByRetrieval(FilterByVisibility(shapes)).ToList();
+
+            foreach (var sh in ready)
+            {
+                var newItem = new RectEntity
+                {
+                    Left = sh.Bounds.Left,
+                    Right = sh.Bounds.Right,
+                    Bottom = sh.Bounds.Top + sh.Bounds.Height,   // if your coords are bottom-up, adjust accordingly
+                    Top = sh.Bounds.Top,                      // else, use direct mapping if already screen space
+                    Type = sh.Kind switch
+                    {
+                        ShapeKind.LineH => RectType.HorizontalLine,
+                        ShapeKind.LineV => RectType.VerticalLine,
+                        ShapeKind.Rectangle => RectType.Rectangle,
+                        _ => RectType.ClosedArea
+                    },
+                    Props = new RectProps()
+                };
+                RoundToInt(newItem); // your existing snap helper
+                template.ForPage(currentPageOneBased).Add(newItem);
+            }
+
+            overlay.SetTemplate(template);
+            RebuildChildrenList();
+            RebuildOutlineTree(selectId: null, ensureVisible: true);
+
+            // TODO later: consolidation pass for collinear lines if opts.ConsolidateCollinearSegments
+
+        }
+
+        private async void MenuItemPreloadShapesFromPdf_ClickOld(object sender, EventArgs e)
+        {
 
             if (string.IsNullOrWhiteSpace(currentPdfPath))
             {
@@ -294,8 +382,7 @@ namespace PdfInspector.WinForms
             {
                 // Current page only — fast and simple
                 Cursor = Cursors.WaitCursor;
-                var shapes = await Task.Run(() =>
-                    IText7Extractor.GetPaths(currentPdfPath, currentPageOneBased));
+                var shapes = await Task.Run(() => IText7Extractor.GetPaths(currentPdfPath, currentPageOneBased));
 
                 // After: var shapes = await Task.Run(() => IText7Extractor.GetPaths(currentPdfPath, currentPageOneBased));
 
@@ -314,8 +401,8 @@ namespace PdfInspector.WinForms
                         Y3 = s.Y3,
 
                         LineWidth = shape.Style.LineWidth,
-                        Stroke = shape.Style.Stroke,
-                        Fill = shape.Style.Fill,
+                        Stroke = (shape.Style.Stroke == true),
+                        Fill = (shape.Style.Fill == true),
                         DashArrayCount = shape.Style.DashArray.Length,
                         DashPhase = shape.Style.DashPhase
                     })
@@ -398,8 +485,8 @@ namespace PdfInspector.WinForms
                     foreach (var s in shapes)
                     {
                         var label = $"p{s.Page} • {s.Segments.Count} segs •" +
-                                    (s.Style.Fill ? " Fill" : "") +
-                                    (s.Style.Stroke ? " Stroke" : "");
+                                    ((s.Style.Fill == true) ? " Fill" : "") +
+                                    ((s.Style.Stroke == true) ? " Stroke" : "");
                         var item = new ListViewItem(label) { Tag = s };
                         lstChildren.Items.Add(item);
                     }

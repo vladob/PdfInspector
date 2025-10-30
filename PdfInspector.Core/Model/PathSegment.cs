@@ -20,14 +20,23 @@ namespace PdfInspector.Core.Model
     public record PathSegment(
         PathOperation Op,
         float X1, float Y1,
-        float? X2 = null, float? Y2 = null,
-        float? X3 = null, float? Y3 = null
+        float? X2 = null, 
+        float? Y2 = null,
+        float? X3 = null, 
+        float? Y3 = null,
+        bool? Fill = null,
+        float? H = null,
+        float? W = null,
+        float? LineWidth = null,
+        bool? Stroke = null,
+        float? X = null,
+        float? Y = null
     );
 
     public record PathStyle(
         float LineWidth,
-        bool Stroke,
-        bool Fill,
+        bool? Stroke,
+        bool? Fill,
         float[] DashArray,
         float DashPhase
     );

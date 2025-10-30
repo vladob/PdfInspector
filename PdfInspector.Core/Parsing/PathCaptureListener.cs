@@ -1,12 +1,13 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
+﻿using iText.Commons.Actions.Contexts;
 using iText.Kernel.Geom;
 using iText.Kernel.Pdf;
 using iText.Kernel.Pdf.Canvas.Parser;
 using iText.Kernel.Pdf.Canvas.Parser.Data;
 using iText.Kernel.Pdf.Canvas.Parser.Listener;
 using PdfInspector.Core.Model;
+using System;
+using System.Collections.Generic;
+using System.Linq;
 
 namespace PdfInspector.Core.Parsing
 {
@@ -33,6 +34,9 @@ namespace PdfInspector.Core.Parsing
         public void EventOccurred(IEventData data, EventType type)
         {
             if (type != EventType.RENDER_PATH) return;
+
+            var pathInfo = (PathRenderInfo)data;
+            var gs = pathInfo.GetGraphicsState();
 
             var info = (PathRenderInfo)data;
 
@@ -94,6 +98,7 @@ namespace PdfInspector.Core.Parsing
             // Style info (APIs moved in 9.x; use what’s still available)
             // Line width is still accessible; dash pattern access is more involved in 9.x,
             // so we omit dash details for now.
+/*
             float lineWidth;
             try
             {
@@ -106,16 +111,26 @@ namespace PdfInspector.Core.Parsing
                 try { lineWidth = info.GetLineWidth(); }
                 catch { lineWidth = 1f; }
             }
-
+*/
             // Stroke/fill detection changed between versions. In 9.x we still can inspect operation int,
             // but constants moved. We conservatively set stroke=true if lineWidth > 0.
-            bool stroke = lineWidth > 0.0f;
-            bool fill = false;
+            //bool stroke = lineWidth > 0.0f;
+            //bool fill = false;
+
+            // Which ops are requested for this path?
+            var op = info.GetOperation();
+            bool doStroke = (op == PathRenderInfo.STROKE || op == PathRenderInfo.STROKE);
+            bool doFill = (op == PathRenderInfo.FILL || op == PathRenderInfo.FILL);
+
+            // Stroke / fill visibility heuristics
+            float lw = gs.GetLineWidth();         // 0 => invisible stroke
+            float strokeAlpha = gs.GetStrokeOpacity();     // 0 => fully transparent
+            float fillAlpha = gs.GetFillOpacity();       // 0 => fully transparent
 
             var style = new PathStyle(
-                LineWidth: lineWidth,
-                Stroke: stroke,
-                Fill: fill,
+                LineWidth: lw,
+                Stroke: doStroke && lw > 0f && strokeAlpha > 0f,
+                Fill: doFill && fillAlpha > 0f,
                 DashArray: Array.Empty<float>(),
                 DashPhase: 0
             );
@@ -134,6 +149,7 @@ namespace PdfInspector.Core.Parsing
             // Build a homogeneous vector and apply the current transformation matrix (CTM).
             return new Vector((float)p.GetX(), (float)p.GetY(), 1).Cross(ctm);
         }
+
     }
 
     public static class PdfPathExtractor

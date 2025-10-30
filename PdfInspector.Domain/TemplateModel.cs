@@ -40,7 +40,11 @@ namespace PdfInspector.WinForms
 
         // Shapes
         VerticalLine,
-        HorizontalLine
+        HorizontalLine,
+        Rectangle,
+        ClosedArea
+
+
     }
 
     public enum Justify { Left, Center, Right }
