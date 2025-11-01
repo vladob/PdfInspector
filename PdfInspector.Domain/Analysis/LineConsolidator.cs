@@ -1,0 +1,116 @@
+﻿using PdfInspector.WinForms;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace PdfInspector.Domain
+{
+    public static class LineConsolidator
+    {
+        // distance tolerance (in points)
+        private const float JoinTolerance = 2f;
+        private const float CollinearityTolerance = 1.0f; // Y or X diff allowed
+
+        public static List<RectEntity> ConsolidateLines(IEnumerable<RectEntity> source, int pageNumber)
+        {
+            var result = new List<RectEntity>();
+
+            var horizontals = source
+                .Where(r => r.Type == RectType.HorizontalLine)
+                .OrderBy(r => r.Top)
+                .ThenBy(r => r.Left)
+                .ToList();
+
+            var verticals = source
+                .Where(r => r.Type == RectType.VerticalLine)
+                .OrderBy(r => r.Left)
+                .ThenBy(r => r.Top)
+                .ToList();
+
+            result.AddRange(MergeAligned(horizontals, isHorizontal: true, pageNumber));
+            result.AddRange(MergeAligned(verticals, isHorizontal: false, pageNumber));
+
+            return result;
+        }
+
+        private static IEnumerable<RectEntity> MergeAligned(List<RectEntity> lines, bool isHorizontal, int pageNumber)
+        {
+            var merged = new List<RectEntity>();
+            if (lines.Count == 0)
+                return merged;
+
+            var current = CloneLine(lines[0]);
+
+            for (int i = 1; i < lines.Count; i++)
+            {
+                var next = lines[i];
+
+                if (CanMerge(current, next, isHorizontal))
+                {
+                    current = MergeTwo(current, next, isHorizontal);
+                }
+                else
+                {
+                    merged.Add(current);
+                    current = CloneLine(next);
+                }
+            }
+
+            merged.Add(current);
+            return merged;
+        }
+
+        private static bool CanMerge(RectEntity a, RectEntity b, bool isHorizontal)
+        {
+            if (isHorizontal)
+            {
+                bool sameY = Math.Abs(a.Top - b.Top) <= CollinearityTolerance;
+                //bool touching = b.Left - a.Right <= JoinTolerance && b.Left >= a.Left;
+                bool touching = Math.Abs(b.Left - a.Right) <= JoinTolerance;
+                return sameY && touching;
+            }
+            else
+            {
+                bool sameX = Math.Abs(a.Left - b.Left) <= CollinearityTolerance;
+                //bool touching = a.Bottom - b.Top <= JoinTolerance && b.Top <= a.Bottom;
+                bool touching = Math.Abs(a.Top - b.Bottom) <= JoinTolerance;
+                return sameX && touching;
+            }
+        }
+
+        private static RectEntity MergeTwo(RectEntity a, RectEntity b, bool isHorizontal)
+        {
+            var merged = CloneLine(a);
+            if (isHorizontal)
+            {
+                merged.Right = Math.Max(a.Right, b.Right);
+                merged.Left = Math.Min(a.Left, b.Left);
+            }
+            else
+            {
+                //merged.Top = Math.Min(a.Top, b.Top);
+                //merged.Bottom = Math.Max(a.Bottom, b.Bottom);
+                merged.Top = Math.Max(a.Top, b.Top);
+                merged.Bottom = Math.Min(a.Bottom, b.Bottom);
+            }
+            merged.Name = $"{a.Name}+{b.Name}";
+            return merged;
+        }
+
+        private static RectEntity CloneLine(RectEntity src)
+        {
+            return new RectEntity
+            {
+                PageNumber = src.PageNumber,
+                Type = src.Type,
+                Left = src.Left,
+                Right = src.Right,
+                Top = src.Top,
+                Bottom = src.Bottom,
+                Name = src.Name,
+                Retrieval = src.Retrieval,
+                Props = new RectProps()
+            };
+        }
+    }
+}

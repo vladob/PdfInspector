@@ -1,4 +1,5 @@
-﻿using iText.Kernel.Pdf;
+﻿using iText.Kernel.Geom;
+using iText.Kernel.Pdf;
 using iText.Kernel.Pdf.Canvas.Parser;
 using PdfInspector.Core.Model;
 using PdfInspector.Core.Parsing;
@@ -45,6 +46,7 @@ namespace PdfInspector.Core.Extraction
             using var doc = new PdfDocument(reader);
             var listener = new PathCaptureListener();
             var proc = new PdfCanvasProcessor(listener);
+            var pageSize = doc.GetPage(page).GetPageSize();
             listener.BeginPage(page);
             proc.ProcessPageContent(doc.GetPage(page));
 
@@ -52,15 +54,33 @@ namespace PdfInspector.Core.Extraction
 
 
             var shapes = listener.Shapes
-                .SelectMany(s => ClassifySegments(s, page))
-                .ToList();
+                .SelectMany(s => ClassifySegments(s, page)).ToList();
 
             var distinct = shapes
                 .GroupBy(s => new { s.Kind, X = s.Bounds.X, Y = s.Bounds.Y, W = s.Bounds.Width, H = s.Bounds.Height })
                 .Select(g => g.First())
                 .ToList();
 
-            return distinct;
+            bool IsNear(float a, float b, float eps = 2f) => Math.Abs(a - b) <= eps;
+
+            var pageW = (float)pageSize.GetWidth();
+            var pageH = (int)pageSize.GetHeight();
+
+            var filtered = distinct.Where(sh =>
+            {
+                if (sh.Kind != ShapeKind.Rectangle) return true;
+                var b = sh.Bounds;
+                // reject page/full-margin rectangles
+                bool looksLikeFullPage =
+                    IsNear(b.X, 0) && IsNear(b.Y, 0) &&
+                    IsNear(b.Width, pageW) && IsNear(b.Height, pageH);
+                // also drop “almost full page” (optional)
+                bool nearlyFullWidth = b.Width > pageW - 10 && b.X < 5 && (b.Y < 5 || b.Y + b.Height > pageH - 5);
+                bool nearlyFullHeight = b.Height > pageH - 10 && b.Y < 5 && (b.X < 5 || b.X + b.Width > pageW - 5);
+                return !(looksLikeFullPage || nearlyFullWidth || nearlyFullHeight);
+            }).ToList();
+
+            return filtered;
             //return shapes;
         }
 

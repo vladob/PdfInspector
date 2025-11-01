@@ -6,6 +6,12 @@ namespace PdfInspector.WinForms
 {
     public class TemplateModel
     {
+        public static TemplateModel? Current { get; private set; }
+        public TemplateModel()
+        {
+            Current = this;
+        }
+
         // 1-based page index -> list of entities
         public int MinimalHeightNewItem { get; set; } = 8;
         public int MinimalWidthNewItem { get; set; } = 8;
@@ -20,6 +26,20 @@ namespace PdfInspector.WinForms
             }
             return list;
         }
+
+        public RectEntity? FindById(string id)
+        {
+            return Pages.Values.SelectMany(p => p).FirstOrDefault(r => r.Id == id);
+        }
+
+
+
+        public IEnumerable<RectEntity> SystemSectionsForPage(int page)
+            => ForPage(page).Where(e => e.IsSystemContainer);
+
+        public IEnumerable<RectEntity> UserSectionsForPage(int page)
+            => ForPage(page).Where(e => !e.IsSystemContainer);
+
     }
 
     public enum RectType
@@ -43,10 +63,18 @@ namespace PdfInspector.WinForms
         HorizontalLine,
         Rectangle,
         ClosedArea
-
-
     }
 
     public enum Justify { Left, Center, Right }
 
+    public enum RetrievalKind
+    {
+        None = 0,
+        LineH,
+        LineV,
+        Rectangle,
+        ClosedArea,
+        TextBounds,
+        ConsolidatedLines
+    }
 }

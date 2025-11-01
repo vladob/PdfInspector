@@ -1,5 +1,6 @@
 ﻿// using iText.Kernel.Pdf;
 // using iText.Kernel.Pdf.Canvas.Parser;
+using iText.Kernel.Geom;
 using iText.Layout.Renderer;
 using PdfInspector.Core.Analysis;
 using PdfInspector.Core.Extraction;
@@ -13,6 +14,7 @@ using System.ComponentModel;
 using System.Data;
 using System.Diagnostics;
 using System.Drawing;
+using System.Drawing.Printing;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
@@ -60,7 +62,7 @@ namespace PdfInspector.WinForms
 
         private static float F(float? v) => v.GetValueOrDefault();
         private static bool B(bool? v) => v.GetValueOrDefault();
-        private static bool Visible(PathSegment s)  => (B(s.Stroke) && F(s.LineWidth) > 0f) || B(s.Fill);
+        private static bool Visible(PathSegment s) => (B(s.Stroke) && F(s.LineWidth) > 0f) || B(s.Fill);
 
         public MainForm()
         {
@@ -150,7 +152,12 @@ namespace PdfInspector.WinForms
                     ? overlay.GetSectionById(sel.ParentId!)?.Name
                     : null;
                 props.SelectedObject = sel;
-                RebuildChildrenList();
+                if (sel.Type == RectType.Section)
+                {
+                    RebuildChildrenList();
+                }
+
+
 
                 //SelectChild(e => e.Id == sel.Id);
                 //.Where(x => x.ParentId == sel.Id);
@@ -228,8 +235,6 @@ namespace PdfInspector.WinForms
             overlay.SetTemplate(template);
 
             RefreshPageUi();
-            //RefreshSectionPicker();
-            //            RebuildOutlineTree();
             RebuildOutlineTree(selectId: (props.SelectedObject as RectEntity)?.Id, ensureVisible: true);
             RebuildChildrenList();
             UpdateUiEnabled(true);     // enable toolbar now that a PDF is loaded
@@ -273,19 +278,23 @@ namespace PdfInspector.WinForms
         {
             if (string.IsNullOrWhiteSpace(currentPdfPath) || !System.IO.File.Exists(currentPdfPath))
             {
-//                MessageBox.Show(this, "Open a PDF first.", "PDFInspector", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                //                MessageBox.Show(this, "Open a PDF first.", "PDFInspector", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 UiHelpers.ShowMessageBoxCentered(this, $"Open a PDF first.", "PDFInspector");
 
                 return;
             }
 
             int page = renderer.Page + 1;  // PdfRenderer is 0-based, your TemplateModel uses 1-based
-            bool includeText = true;         // decide via UI later
-            bool includeRects = false;        // rectangles when you implement DetectRectangles
+            SizeF pageSize = doc.PageSizes[renderer.Page];
+            var sysTxt = SystemSectionManager.GetOrCreate(template, page, RetrievalKind.TextBounds, pageSize);
 
-            int added = PreloadFromPdf(currentPdfPath, page, includeText, includeRects);
+            //int page = renderer.Page + 1;  // PdfRenderer is 0-based, your TemplateModel uses 1-based
+            //            bool includeText = true;         // decide via UI later
+            //            bool includeRects = false;        // rectangles when you implement DetectRectangles
 
-            // reflect the new data immediately
+            int added = PreloadFromPdf(currentPdfPath, page, sysTxt.Id);
+
+                // reflect the new data immediately
             overlay.SetTemplate(template);
 
             // show everything after preload (including orphans)
@@ -314,6 +323,21 @@ namespace PdfInspector.WinForms
         private async void MenuItemPreloadShapesFromPdf_Click(object sender, EventArgs e)
         {
             int currentPageOneBased = (renderer?.Page ?? 0) + 1;
+            int page = currentPageOneBased;
+            var pageItems = template.ForPage(page);
+
+            SizeF pageSize = doc.PageSizes[page - 1];
+
+            // Create/reuse the three system sections
+            var sysH = SystemSectionManager.GetOrCreate(template, page, RetrievalKind.LineH, pageSize);
+            var sysV = SystemSectionManager.GetOrCreate(template, page, RetrievalKind.LineV, pageSize);
+            var sysR = SystemSectionManager.GetOrCreate(template, page, RetrievalKind.Rectangle, pageSize);
+
+            // Clear previous auto-generated items under those sections (only those!)
+            SystemSectionManager.Clear(template, page, RetrievalKind.LineH);
+            SystemSectionManager.Clear(template, page, RetrievalKind.LineV);
+            SystemSectionManager.Clear(template, page, RetrievalKind.Rectangle);
+
 
             var shapes = PathCaptureProcessor.CaptureAll(currentPdfPath, currentPageOneBased);
 
@@ -335,8 +359,62 @@ namespace PdfInspector.WinForms
                 _ => s
             };
 
-            var ready = FilterByRetrieval(FilterByVisibility(shapes)).ToList();
 
+
+
+
+            //var ready = FilterByRetrieval(FilterByVisibility(shapes)).ToList();
+
+            // Add entities under the appropriate section
+            foreach (var sh in shapes)
+            {
+                var section = sh.Kind switch
+                {
+                    ShapeKind.LineH => sysH,
+                    ShapeKind.LineV => sysV,
+                    _ => sysR
+                };
+
+                var item = new RectEntity
+                {
+                    Left = sh.Bounds.Left,
+                    Right = sh.Bounds.Right,
+                    //                    Bottom = sh.Bounds.Bottom,
+                    //                    Top = sh.Bounds.Top,
+                    Bottom = sh.Bounds.Top,
+                    Top = sh.Bounds.Bottom,
+                    Type = sh.Kind switch
+                    {
+                        ShapeKind.LineH => RectType.HorizontalLine,
+                        ShapeKind.LineV => RectType.VerticalLine,
+                        _ => RectType.Rectangle
+                    },
+                    Name = sh.Kind.ToString(),
+                    ParentId = section.Id,
+                    Retrieval = sh.Kind switch
+                    {
+                        ShapeKind.LineH => RetrievalKind.LineH,
+                        ShapeKind.LineV => RetrievalKind.LineV,
+                        _ => RetrievalKind.Rectangle
+                    },
+                    Props = new RectProps(),
+                    PageNumber = page
+                };
+
+                RoundToInt(item);
+                pageItems.Add(item);
+            }
+
+            /*
+            // assign bounds from the real page size
+            sysH.Left = sysV.Left = sysR.Left = 0;
+            sysH.Bottom = sysV.Bottom = sysR.Bottom = 0;
+            sysH.Right = sysV.Right = sysR.Right = (int)doc.PageSizes[page - 1].Width;
+            sysH.Top = sysV.Top = sysR.Top = (int)doc.PageSizes[page - 1].Height;
+            */
+
+
+            /*
             foreach (var sh in ready)
             {
                 var newItem = new RectEntity
@@ -357,6 +435,7 @@ namespace PdfInspector.WinForms
                 RoundToInt(newItem); // your existing snap helper
                 template.ForPage(currentPageOneBased).Add(newItem);
             }
+            */
 
             overlay.SetTemplate(template);
             RebuildChildrenList();
@@ -775,14 +854,15 @@ namespace PdfInspector.WinForms
             return true;
         }
 
-        private int PreloadFromPdf(string pdfPath, int page, bool includeText, bool includeRects)
+//        private int PreloadFromPdf(string pdfPath, int page, bool includeText, bool includeRects)
+        private int PreloadFromPdf(string pdfPath, int page, string parentId)
         {
             var list = template.ForPage(page);  // page list to populate
 
             int before = list.Count;
 
             // ---- TEXT SPANS --------------------------------------------------------
-            if (includeText)
+            //if (includeText)
             {
                 // Request ONLY this page so we can label rects correctly
                 var spans = _extractor.GetTextSpans(pdfPath, page);
@@ -803,8 +883,9 @@ namespace PdfInspector.WinForms
                         // Use a short display name; you can keep full text in Props later if needed
                         Name = MakeShortName(t.Text),
                         Type = RectType.Value,           // or Placeholder – your choice
-                        ParentId = null,                 // you can auto-assign later
-                        Props = new RectProps()
+                        ParentId = parentId,                 // you can auto-assign later
+                        Props = new RectProps(),
+                        PageNumber = page
                     };
 
                     RoundToInt(r);               // optional: snap to “grid” as you prefer
@@ -814,6 +895,7 @@ namespace PdfInspector.WinForms
             }
 
             // ---- VECTOR RECTANGLES (when you implement them) -----------------------
+/*
             if (includeRects)
             {
                 var rects = _extractor.GetRectangles(pdfPath, page);
@@ -832,7 +914,8 @@ namespace PdfInspector.WinForms
                         Name = "Box",
                         Type = RectType.Section,     // or Table / Section depending on your heuristics
                         ParentId = null,
-                        Props = new RectProps()
+                        Props = new RectProps(),
+                        PageNumber = page
                     };
 
                     RoundToInt(r);
@@ -840,7 +923,7 @@ namespace PdfInspector.WinForms
                     list.Add(r);
                 }
             }
-
+*/
             // Update overlay template (if you reassign _template elsewhere)
             overlay.SetTemplate(template);
 
@@ -890,7 +973,35 @@ namespace PdfInspector.WinForms
             r.Name = cand2;
         }
 
+        private void MergecollinearLines_Click(object sender, EventArgs e)
+        {
+            var page = (renderer?.Page ?? 0) + 1; 
+            var pageItems = template.ForPage(page);
 
+            // source lines = only natural horizontal and vertical lines
+            var linesToMerge = pageItems
+                .Where(r => r.Retrieval == RetrievalKind.LineH || r.Retrieval == RetrievalKind.LineV)
+                .ToList();
 
+            var merged = LineConsolidator.ConsolidateLines(linesToMerge, page);
+
+            // create or reuse the system section
+            var sysMerged = SystemSectionManager.GetOrCreate(template, page, RetrievalKind.ConsolidatedLines, doc.PageSizes[page - 1]);
+            //sysMerged.IsSystemContainer = true;
+            SystemSectionManager.Clear(template, page, RetrievalKind.ConsolidatedLines);
+
+            // add merged lines
+            foreach (var item in merged)
+            {
+                item.ParentId = sysMerged.Id;
+                item.Retrieval = RetrievalKind.ConsolidatedLines;
+                pageItems.Add(item);
+            }
+
+            overlay.SetTemplate(template);
+            RebuildChildrenList();
+            RebuildOutlineTree(selectId: null, ensureVisible: true);
+
+        }
     }
 }

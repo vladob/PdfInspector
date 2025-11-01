@@ -67,6 +67,8 @@ namespace PdfInspector.WinForms
             lstChildren = new ListBox();
             tabOutline = new TabPage();
             treeOutline = new TreeView();
+            toolStripSeparator3 = new ToolStripSeparator();
+            menuItemMergeLines = new ToolStripMenuItem();
             Menu.SuspendLayout();
             Toolbar.SuspendLayout();
             ((System.ComponentModel.ISupportInitialize)numericZoomPct).BeginInit();
@@ -140,7 +142,7 @@ namespace PdfInspector.WinForms
             // 
             // toolsToolStripMenuItem
             // 
-            toolsToolStripMenuItem.DropDownItems.AddRange(new ToolStripItem[] { MenuItemPreloadTextsFromPdf, MenuItemPreloadShapesFromPdf });
+            toolsToolStripMenuItem.DropDownItems.AddRange(new ToolStripItem[] { MenuItemPreloadTextsFromPdf, MenuItemPreloadShapesFromPdf, toolStripSeparator3, menuItemMergeLines });
             toolsToolStripMenuItem.Name = "toolsToolStripMenuItem";
             toolsToolStripMenuItem.Size = new Size(46, 20);
             toolsToolStripMenuItem.Text = "Tools";
@@ -439,6 +441,7 @@ namespace PdfInspector.WinForms
             lstChildren.ItemHeight = 15;
             lstChildren.Location = new Point(4, 4);
             lstChildren.Name = "lstChildren";
+            lstChildren.SelectionMode = SelectionMode.MultiExtended;
             lstChildren.Size = new Size(441, 172);
             lstChildren.TabIndex = 0;
             lstChildren.SelectedIndexChanged += OnChildren_SelectedIndexChanged;
@@ -457,6 +460,7 @@ namespace PdfInspector.WinForms
             // treeOutline
             // 
             treeOutline.Dock = DockStyle.Fill;
+            treeOutline.FullRowSelect = true;
             treeOutline.HideSelection = false;
             treeOutline.Location = new Point(4, 4);
             treeOutline.Name = "treeOutline";
@@ -464,6 +468,18 @@ namespace PdfInspector.WinForms
             treeOutline.Size = new Size(441, 172);
             treeOutline.TabIndex = 0;
             treeOutline.NodeMouseClick += OnNode_MouseClick;
+            // 
+            // toolStripSeparator3
+            // 
+            toolStripSeparator3.Name = "toolStripSeparator3";
+            toolStripSeparator3.Size = new Size(212, 6);
+            // 
+            // menuItemMergeLines
+            // 
+            menuItemMergeLines.Name = "menuItemMergeLines";
+            menuItemMergeLines.Size = new Size(215, 22);
+            menuItemMergeLines.Text = "Merge collinear lines";
+            menuItemMergeLines.Click += MergecollinearLines_Click;
             // 
             // MainForm
             // 
@@ -533,5 +549,7 @@ namespace PdfInspector.WinForms
         private ToolStripMenuItem toolsToolStripMenuItem;
         private ToolStripMenuItem MenuItemPreloadTextsFromPdf;
         private ToolStripMenuItem MenuItemPreloadShapesFromPdf;
+        private ToolStripSeparator toolStripSeparator3;
+        private ToolStripMenuItem menuItemMergeLines;
     }
 }
