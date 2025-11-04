@@ -51,11 +51,12 @@ namespace PdfInspector.Domain
                 }
                 else
                 {
+                    current.Name = current.Type.ToString() + (merged.Count + 1).ToString("000");
                     merged.Add(current);
                     current = CloneLine(next);
                 }
             }
-
+            current.Name = current.Type.ToString() + (merged.Count + 1).ToString("000");
             merged.Add(current);
             return merged;
         }
@@ -93,7 +94,7 @@ namespace PdfInspector.Domain
                 merged.Top = Math.Max(a.Top, b.Top);
                 merged.Bottom = Math.Min(a.Bottom, b.Bottom);
             }
-            merged.Name = $"{a.Name}+{b.Name}";
+            //merged.Name = $"{a.Name}+{b.Name}";
             return merged;
         }
 

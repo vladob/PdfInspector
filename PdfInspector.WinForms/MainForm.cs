@@ -16,9 +16,11 @@ using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Printing;
 using System.Linq;
+using System.Reflection;
 using System.Text;
 using System.Threading.Tasks;
 using System.Windows.Forms;
+using static System.Windows.Forms.VisualStyles.VisualStyleElement.ToolTip;
 using PdfDocument = PdfiumViewer.PdfDocument;
 
 namespace PdfInspector.WinForms
@@ -294,7 +296,7 @@ namespace PdfInspector.WinForms
 
             int added = PreloadFromPdf(currentPdfPath, page, sysTxt.Id);
 
-                // reflect the new data immediately
+            // reflect the new data immediately
             overlay.SetTemplate(template);
 
             // show everything after preload (including orphans)
@@ -854,7 +856,7 @@ namespace PdfInspector.WinForms
             return true;
         }
 
-//        private int PreloadFromPdf(string pdfPath, int page, bool includeText, bool includeRects)
+        //        private int PreloadFromPdf(string pdfPath, int page, bool includeText, bool includeRects)
         private int PreloadFromPdf(string pdfPath, int page, string parentId)
         {
             var list = template.ForPage(page);  // page list to populate
@@ -895,35 +897,35 @@ namespace PdfInspector.WinForms
             }
 
             // ---- VECTOR RECTANGLES (when you implement them) -----------------------
-/*
-            if (includeRects)
-            {
-                var rects = _extractor.GetRectangles(pdfPath, page);
-                foreach (var v in rects)
-                {
-                    float w = Math.Abs(v.Right - v.Left);
-                    float h = Math.Abs(v.Top - v.Bottom);
-                    if (w < 2 || h < 2) continue;
+            /*
+                        if (includeRects)
+                        {
+                            var rects = _extractor.GetRectangles(pdfPath, page);
+                            foreach (var v in rects)
+                            {
+                                float w = Math.Abs(v.Right - v.Left);
+                                float h = Math.Abs(v.Top - v.Bottom);
+                                if (w < 2 || h < 2) continue;
 
-                    var r = new RectEntity
-                    {
-                        Left = v.Left,
-                        Right = v.Right,
-                        Top = v.Top,
-                        Bottom = v.Bottom,
-                        Name = "Box",
-                        Type = RectType.Section,     // or Table / Section depending on your heuristics
-                        ParentId = null,
-                        Props = new RectProps(),
-                        PageNumber = page
-                    };
+                                var r = new RectEntity
+                                {
+                                    Left = v.Left,
+                                    Right = v.Right,
+                                    Top = v.Top,
+                                    Bottom = v.Bottom,
+                                    Name = "Box",
+                                    Type = RectType.Section,     // or Table / Section depending on your heuristics
+                                    ParentId = null,
+                                    Props = new RectProps(),
+                                    PageNumber = page
+                                };
 
-                    RoundToInt(r);
-                    EnsureUniqueNameScoped(list, r);
-                    list.Add(r);
-                }
-            }
-*/
+                                RoundToInt(r);
+                                EnsureUniqueNameScoped(list, r);
+                                list.Add(r);
+                            }
+                        }
+            */
             // Update overlay template (if you reassign _template elsewhere)
             overlay.SetTemplate(template);
 
@@ -975,7 +977,7 @@ namespace PdfInspector.WinForms
 
         private void MergecollinearLines_Click(object sender, EventArgs e)
         {
-            var page = (renderer?.Page ?? 0) + 1; 
+            var page = (renderer?.Page ?? 0) + 1;
             var pageItems = template.ForPage(page);
 
             // source lines = only natural horizontal and vertical lines
@@ -998,10 +1000,78 @@ namespace PdfInspector.WinForms
                 pageItems.Add(item);
             }
 
+
+
+            pageItems.RemoveAll(i =>
+                i.Retrieval == RetrievalKind.LineH ||
+                i.Retrieval == RetrievalKind.LineV);
+
+            RectangleFinder rf = new RectangleFinder();
+
+            var closed = rf.FindRectangles(merged);
+
+            // 2. Merge them into composite rectangles
+            List<RectEntity> mergedrectangles = rf.MergeRectangles(closed);
+
+            // create or reuse system section
+            var sysAreas = SystemSectionManager.GetOrCreate(template, page, RetrievalKind.ClosedArea, doc.PageSizes[page - 1]);
+            SystemSectionManager.Clear(template, page, RetrievalKind.ClosedArea);
+
+            // add closed areas
+            foreach (var item in closed)
+            {
+                item.ParentId = sysAreas.Id;
+                pageItems.Add(item);
+            }
+
+            foreach (var item in mergedrectangles)
+            {
+                item.ParentId = sysAreas.Id;
+                pageItems.Add(item);
+            }
+
+
             overlay.SetTemplate(template);
             RebuildChildrenList();
             RebuildOutlineTree(selectId: null, ensureVisible: true);
 
+        }
+
+        private void CloseAreaDetector_Click(object sender, EventArgs e)
+        {
+            var page = (renderer?.Page ?? 0) + 1;
+            var pageItems = template.ForPage(page);
+
+            var consolidated = pageItems
+                .Where(r => r.Retrieval == RetrievalKind.ConsolidatedLines)
+                .ToList();
+
+            // find closed rectangular areas
+            var closed = ClosedAreaDetector.FindClosedAreas(consolidated, page);
+
+            // create or reuse system section
+            var sysAreas = SystemSectionManager.GetOrCreate(template, page, RetrievalKind.ClosedArea, doc.PageSizes[page - 1]);
+            SystemSectionManager.Clear(template, page, RetrievalKind.ClosedArea);
+
+            // add closed areas
+            foreach (var item in closed)
+            {
+                item.ParentId = sysAreas.Id;
+                pageItems.Add(item);
+            }
+
+            overlay.SetTemplate(template);
+            RebuildChildrenList();
+            RebuildOutlineTree(selectId: null, ensureVisible: true);
+
+        }
+
+        private void AtAfterSelect(object sender, TreeViewEventArgs e)
+        {
+            if (e.Node?.Tag is RectEntity r)
+            {
+                SelectItemInList(r);
+            }
         }
     }
 }

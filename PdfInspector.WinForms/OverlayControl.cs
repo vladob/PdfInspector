@@ -281,7 +281,11 @@ namespace PdfInspector.WinForms
                 _activeHandle = hit;
                 _dragging = hit != HandleHit.None;
                 _dragStartScreen = e.Location;
-                _geomSnapshot = SelectedEntities.ToDictionary(r => r.Id, r => CloneRect(r));
+
+                //_geomSnapshot = SelectedEntities.ToDictionary(r => r.Id, r => CloneRect(r));
+
+                _geomSnapshot = SelectedEntities.DistinctBy(r => r.Id).ToDictionary(r => r.Id, r => CloneRect(r));
+
                 Invalidate();
                 return;
             }

@@ -141,17 +141,20 @@ namespace PdfInspector.Core.Extraction
         {
             // We're only interested (for now) in paths made of exactly 5 segments:
             // MoveTo + LineTo + LineTo + LineTo + ClosePath
+            /*
             if (s.Segments.Count != 5)
                 yield break;
-
+            */
             // Count operation types
             int moveToCount = s.Segments.Count(seg => seg.Op == PathOperation.MoveTo);
             int lineToCount = s.Segments.Count(seg => seg.Op == PathOperation.LineTo);
             int closeCount = s.Segments.Count(seg => seg.Op == PathOperation.ClosePath);
 
+            // plain rectangle
+/*
             if (moveToCount != 1 || lineToCount != 3 || closeCount != 1)
                 yield break;
-
+*/
             // Gather coordinates only from MoveTo and LineTo (ignore ClosePath)
             var points = s.Segments
                 .Where(seg => seg.Op == PathOperation.MoveTo || seg.Op == PathOperation.LineTo)

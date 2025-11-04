@@ -42,6 +42,9 @@ namespace PdfInspector.WinForms
             toolsToolStripMenuItem = new ToolStripMenuItem();
             MenuItemPreloadTextsFromPdf = new ToolStripMenuItem();
             MenuItemPreloadShapesFromPdf = new ToolStripMenuItem();
+            toolStripSeparator3 = new ToolStripSeparator();
+            menuItemMergeLines = new ToolStripMenuItem();
+            MenuCloseAreaDetector = new ToolStripMenuItem();
             Toolbar = new FlowLayoutPanel();
             lblMode = new Label();
             rbSections = new RadioButton();
@@ -67,8 +70,6 @@ namespace PdfInspector.WinForms
             lstChildren = new ListBox();
             tabOutline = new TabPage();
             treeOutline = new TreeView();
-            toolStripSeparator3 = new ToolStripSeparator();
-            menuItemMergeLines = new ToolStripMenuItem();
             Menu.SuspendLayout();
             Toolbar.SuspendLayout();
             ((System.ComponentModel.ISupportInitialize)numericZoomPct).BeginInit();
@@ -142,7 +143,7 @@ namespace PdfInspector.WinForms
             // 
             // toolsToolStripMenuItem
             // 
-            toolsToolStripMenuItem.DropDownItems.AddRange(new ToolStripItem[] { MenuItemPreloadTextsFromPdf, MenuItemPreloadShapesFromPdf, toolStripSeparator3, menuItemMergeLines });
+            toolsToolStripMenuItem.DropDownItems.AddRange(new ToolStripItem[] { MenuItemPreloadTextsFromPdf, MenuItemPreloadShapesFromPdf, toolStripSeparator3, menuItemMergeLines, MenuCloseAreaDetector });
             toolsToolStripMenuItem.Name = "toolsToolStripMenuItem";
             toolsToolStripMenuItem.Size = new Size(46, 20);
             toolsToolStripMenuItem.Text = "Tools";
@@ -160,6 +161,25 @@ namespace PdfInspector.WinForms
             MenuItemPreloadShapesFromPdf.Size = new Size(215, 22);
             MenuItemPreloadShapesFromPdf.Text = "Preload shapes from PDF...";
             MenuItemPreloadShapesFromPdf.Click += MenuItemPreloadShapesFromPdf_Click;
+            // 
+            // toolStripSeparator3
+            // 
+            toolStripSeparator3.Name = "toolStripSeparator3";
+            toolStripSeparator3.Size = new Size(212, 6);
+            // 
+            // menuItemMergeLines
+            // 
+            menuItemMergeLines.Name = "menuItemMergeLines";
+            menuItemMergeLines.Size = new Size(215, 22);
+            menuItemMergeLines.Text = "Merge collinear lines";
+            menuItemMergeLines.Click += MergecollinearLines_Click;
+            // 
+            // MenuCloseAreaDetector
+            // 
+            MenuCloseAreaDetector.Name = "MenuCloseAreaDetector";
+            MenuCloseAreaDetector.Size = new Size(215, 22);
+            MenuCloseAreaDetector.Text = "Close area detector";
+            MenuCloseAreaDetector.Click += CloseAreaDetector_Click;
             // 
             // Toolbar
             // 
@@ -467,19 +487,8 @@ namespace PdfInspector.WinForms
             treeOutline.ShowNodeToolTips = true;
             treeOutline.Size = new Size(441, 172);
             treeOutline.TabIndex = 0;
+            treeOutline.AfterSelect += AtAfterSelect;
             treeOutline.NodeMouseClick += OnNode_MouseClick;
-            // 
-            // toolStripSeparator3
-            // 
-            toolStripSeparator3.Name = "toolStripSeparator3";
-            toolStripSeparator3.Size = new Size(212, 6);
-            // 
-            // menuItemMergeLines
-            // 
-            menuItemMergeLines.Name = "menuItemMergeLines";
-            menuItemMergeLines.Size = new Size(215, 22);
-            menuItemMergeLines.Text = "Merge collinear lines";
-            menuItemMergeLines.Click += MergecollinearLines_Click;
             // 
             // MainForm
             // 
@@ -551,5 +560,6 @@ namespace PdfInspector.WinForms
         private ToolStripMenuItem MenuItemPreloadShapesFromPdf;
         private ToolStripSeparator toolStripSeparator3;
         private ToolStripMenuItem menuItemMergeLines;
+        private ToolStripMenuItem MenuCloseAreaDetector;
     }
 }
