@@ -23,12 +23,12 @@ namespace PdfInspector.Core.Parsing
     {
         private readonly List<PathShape> _currentPageShapes = new();
         private int _pageIndex;
-        private int pathOrder = 0;
-        private int subpathOrder = 0;
-        private int segmentOrder = 0;
+        private int pathOrder = 0; // debugging only
+        private int subpathOrder = 0; // debugging only
+        private int segmentOrder = 0; // debugging only
 
-              
-        public record DebugShapePathElement(
+
+        public record DebugShapePathElement( // debugging only
             int Path,
             string Operation,
             float LineWidth,
@@ -71,8 +71,8 @@ namespace PdfInspector.Core.Parsing
             var path = info.GetPath();
             if (path == null) return;
 
-            pathOrder++;
-            subpathOrder = 0;
+            pathOrder++; // debugging only
+            subpathOrder = 0; // debugging only
             var subpaths = path.GetSubpaths();
 
 
@@ -104,17 +104,12 @@ namespace PdfInspector.Core.Parsing
                 _ => "UNKNOWN"
             };
 
-
-
-            Debug.WriteLine("Path: {0}, subpaths:{1}, op:{2}, lineWidth:{3}, strokeAlpha:{4}, fillAlpha:{5}, strokeColor:{6}, fillColor:{7}, ctm:{8}", pathOrder, subpaths.Count, opName, lw, strokeAlpha, fillAlpha, strokeColor, fillColor,  ctm);
-            //Debug.WriteLine("Path: {0}, subpaths:{1}", pathOrder, path.GetSubpaths().Count);
-
             foreach (var subpath in subpaths)
             {
                 var segs = subpath.GetSegments();
 
-                segmentOrder = 0;
-                subpathOrder++;
+                segmentOrder = 0; // debugging only
+                subpathOrder++; // debugging only
                 Debug.WriteLine("Path: {0}, subpath:{1}, segments:{2}, isclosed:{3}", pathOrder, subpathOrder, segs.Count, subpath.IsClosed());
 
                 if (segs == null || segs.Count == 0) continue;
@@ -133,8 +128,7 @@ namespace PdfInspector.Core.Parsing
                 {
                     var pts = seg.GetBasePoints() ?? Array.Empty<Point>().ToList();
 
-                    segmentOrder++;
-                    Debug.WriteLine("Path: {0}, subpath:{1}, segment:{2}, points:{3}", pathOrder, subpathOrder, segmentOrder, pts.Count);
+                    segmentOrder++; // debugging only
 
                     int pointOrder=0;
                     foreach (var point in pts)
@@ -158,12 +152,7 @@ namespace PdfInspector.Core.Parsing
                             p.Get(1)
                         );
 
-                        DebugShapePaths.Add(debugElement);
-
-                        /*                      
-                                              Debug.WriteLine("Path: {0}, subpaths:{1}, op:{2}, lineWidth:{3}, strokeAlpha:{4}, fillAlpha:{5}, strokeColor:{6}, fillColor:{7}, ctm:{8}, "
-                                                  , pathOrder, subpaths.Count, opName, lw, strokeAlpha, fillAlpha, strokeColor, fillColor, ctm);
-                      */
+                        DebugShapePaths.Add(debugElement); // debugging only
                     }
 
                     if (pts.Count == 1)
@@ -190,9 +179,6 @@ namespace PdfInspector.Core.Parsing
 
                 }
 
-
-                //Debug.WriteLine("Path: {0}, subpaths:{1}, segments:{2}, isclosed:{3}", pathOrder, subpathOrder, segs.Count, subpath.IsClosed());
-
                 // If the subpath is closed, add a ClosePath marker
                 if (subpath.IsClosed())
                 {
@@ -205,28 +191,6 @@ namespace PdfInspector.Core.Parsing
                     // open subpath; no action needed
                 }
             }
-
-            // Style info (APIs moved in 9.x; use what’s still available)
-            // Line width is still accessible; dash pattern access is more involved in 9.x,
-            // so we omit dash details for now.
-/*
-            float lineWidth;
-            try
-            {
-                // Try the 9.x way first
-                lineWidth = info.GetGraphicsState()?.GetLineWidth() ?? 1f;
-            }
-            catch
-            {
-                // Fallback to legacy accessor if present
-                try { lineWidth = info.GetLineWidth(); }
-                catch { lineWidth = 1f; }
-            }
-*/
-            // Stroke/fill detection changed between versions. In 9.x we still can inspect operation int,
-            // but constants moved. We conservatively set stroke=true if lineWidth > 0.
-            //bool stroke = lineWidth > 0.0f;
-            //bool fill = false;
 
             // Which ops are requested for this path?
 

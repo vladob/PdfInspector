@@ -307,7 +307,6 @@ namespace PdfInspector.WinForms
                     }
                 }
             }
-
             return mergedRects;
         }
 

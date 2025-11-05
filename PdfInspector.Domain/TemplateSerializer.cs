@@ -173,7 +173,6 @@ namespace PdfInspector.WinForms
                     }
                 }
             }
-
             return model;
         }
 
@@ -185,8 +184,6 @@ namespace PdfInspector.WinForms
             {
                 return FromPreferredJson(json);
             }
-            // otherwise assume the current flat format and just deserialize as-is
-            // You already have your current flat TemplateModel serialized with ints; keep a fallback:
             try
             {
                 var flat = JsonSerializer.Deserialize<TemplateModel>(json, new JsonSerializerOptions

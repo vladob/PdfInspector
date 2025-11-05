@@ -158,11 +158,6 @@ namespace PdfInspector.WinForms
                 {
                     RebuildChildrenList();
                 }
-
-
-
-                //SelectChild(e => e.Id == sel.Id);
-                //.Where(x => x.ParentId == sel.Id);
             }
         }
 
@@ -188,8 +183,6 @@ namespace PdfInspector.WinForms
                 lastselectedChiledrenIndex = i;
                 if (i >= 0 && i < _childrenBacking.Count)
                     SelectItemInList(_childrenBacking[i]);
-                //Debug.Print(i.ToString());
-
                 lstChildren.SelectedIndex = i;
             }
         }
@@ -310,10 +303,6 @@ namespace PdfInspector.WinForms
             {
                 lstChildren.SelectedIndex = 0;   // triggers your existing handlers -> overlay draw + props
             }
-            //renderer.PerformLayout();
-            //overlay.Invalidate();
-            //overlay.Update();
-            //            MessageBox.Show(this, $"Preloaded {added} items from page {page}.", "PDFInspector", MessageBoxButtons.OK, MessageBoxIcon.Information);
             UiHelpers.ShowMessageBoxCentered(this, $"Preloaded {added} items from page {page}.", "PDFInspector");
         }
 
@@ -343,8 +332,6 @@ namespace PdfInspector.WinForms
 
             var shapes = PathCaptureProcessor.CaptureAll(currentPdfPath, currentPageOneBased);
 
-            //template.Pages.Clear(); 
-
             // visibility filter
             IEnumerable<CapturedShape> FilterByVisibility(IEnumerable<CapturedShape> s) => opts.Visibility switch
             {
@@ -360,12 +347,6 @@ namespace PdfInspector.WinForms
                 ShapeRetrievalMode.Lines => s.Where(x => x.Kind is ShapeKind.LineH or ShapeKind.LineV),
                 _ => s
             };
-
-
-
-
-
-            //var ready = FilterByRetrieval(FilterByVisibility(shapes)).ToList();
 
             // Add entities under the appropriate section
             foreach (var sh in shapes)
@@ -407,189 +388,10 @@ namespace PdfInspector.WinForms
                 pageItems.Add(item);
             }
 
-            /*
-            // assign bounds from the real page size
-            sysH.Left = sysV.Left = sysR.Left = 0;
-            sysH.Bottom = sysV.Bottom = sysR.Bottom = 0;
-            sysH.Right = sysV.Right = sysR.Right = (int)doc.PageSizes[page - 1].Width;
-            sysH.Top = sysV.Top = sysR.Top = (int)doc.PageSizes[page - 1].Height;
-            */
-
-
-            /*
-            foreach (var sh in ready)
-            {
-                var newItem = new RectEntity
-                {
-                    Left = sh.Bounds.Left,
-                    Right = sh.Bounds.Right,
-                    Bottom = sh.Bounds.Top + sh.Bounds.Height,   // if your coords are bottom-up, adjust accordingly
-                    Top = sh.Bounds.Top,                      // else, use direct mapping if already screen space
-                    Type = sh.Kind switch
-                    {
-                        ShapeKind.LineH => RectType.HorizontalLine,
-                        ShapeKind.LineV => RectType.VerticalLine,
-                        ShapeKind.Rectangle => RectType.Rectangle,
-                        _ => RectType.ClosedArea
-                    },
-                    Props = new RectProps()
-                };
-                RoundToInt(newItem); // your existing snap helper
-                template.ForPage(currentPageOneBased).Add(newItem);
-            }
-            */
-
             overlay.SetTemplate(template);
             RebuildChildrenList();
             RebuildOutlineTree(selectId: null, ensureVisible: true);
-
-            // TODO later: consolidation pass for collinear lines if opts.ConsolidateCollinearSegments
-
         }
-
-        private async void MenuItemPreloadShapesFromPdf_ClickOld(object sender, EventArgs e)
-        {
-
-            if (string.IsNullOrWhiteSpace(currentPdfPath))
-            {
-                MessageBox.Show("Open a PDF first.", "PdfInspector");
-                return;
-            }
-
-            // PdfiumViewer is 0-based; iText7 expects 1-based
-            int currentPageOneBased = (renderer?.Page ?? 0) + 1;
-
-            try
-            {
-                // Current page only — fast and simple
-                Cursor = Cursors.WaitCursor;
-                var shapes = await Task.Run(() => IText7Extractor.GetPaths(currentPdfPath, currentPageOneBased));
-
-                // After: var shapes = await Task.Run(() => IText7Extractor.GetPaths(currentPdfPath, currentPageOneBased));
-
-                // var segments 
-
-                var segments = shapes.SelectMany(
-                    (shape, pathIndex) => shape.Segments.Select(s => new FlatSegment
-                    {
-                        ParentSegment = pathIndex,
-                        Op = s.Op,
-                        X1 = s.X1,
-                        Y1 = s.Y1,
-                        X2 = s.X2,
-                        Y2 = s.Y2,
-                        X3 = s.X3,
-                        Y3 = s.Y3,
-
-                        LineWidth = shape.Style.LineWidth,
-                        Stroke = (shape.Style.Stroke == true),
-                        Fill = (shape.Style.Fill == true),
-                        DashArrayCount = shape.Style.DashArray.Length,
-                        DashPhase = shape.Style.DashPhase
-                    })
-                ).ToList();
-
-
-                var analyzed = PdfInspector.Core.Analysis.PathShapeAnalyzer.Analyze(shapes);
-                analyzed = PathShapeAnalyzer.InferRectanglesFromLinesGrid(analyzed);
-
-                int rc = analyzed.Count(s => s.Kind == SimpleShapeKind.Rectangle);
-                int lc = analyzed.Count(s => s.Kind == SimpleShapeKind.Line);
-                int pc = analyzed.Count(s => s.Kind == SimpleShapeKind.Polyline);
-                int cc = analyzed.Count(s => s.Kind == SimpleShapeKind.Curvy);
-
-                Debug.WriteLine($"[Analyze] Rectangles={rc}, Lines={lc}, Polylines={pc}, Curvy={cc}");
-
-                var detectedRects = PathShapeAnalyzer.ExtractDetectedRects(analyzed);
-                Debug.WriteLine($"[Analyze] DetectedRects: {detectedRects.Count}");
-                /*
-                // Count kinds
-                int rc1 = analyzed.Count(s => s.Kind == PdfInspector.Core.Analysis.SimpleShapeKind.Rectangle);
-                int lc1 = analyzed.Count(s => s.Kind == PdfInspector.Core.Analysis.SimpleShapeKind.Line);
-                int pc1 = analyzed.Count(s => s.Kind == PdfInspector.Core.Analysis.SimpleShapeKind.Polyline);
-                int cc1 = analyzed.Count(s => s.Kind == PdfInspector.Core.Analysis.SimpleShapeKind.Curvy);
-
-                Debug.WriteLine($"[Analyze] Rectangles={rc1}, Lines={lc1}, Polylines={pc1}, Curvy={cc1}");
-                */
-                // Optional: show rectangles in lstChildren (Tag=SimpleShape)
-                lstChildren.BeginUpdate();
-                lstChildren.Items.Clear();
-                foreach (var s in analyzed.OrderByDescending(x => x.Kind).ThenBy(x => x.Bounds.Top))
-                {
-                    var label = s.Kind switch
-                    {
-                        PdfInspector.Core.Analysis.SimpleShapeKind.Rectangle =>
-                            $"Rect p{s.Page} • {s.Bounds.Width:0.#}×{s.Bounds.Height:0.#}",
-                        PdfInspector.Core.Analysis.SimpleShapeKind.Line =>
-                            $"Line p{s.Page} • {s.Bounds.Width:0.#}×{s.Bounds.Height:0.#}",
-                        PdfInspector.Core.Analysis.SimpleShapeKind.Polyline =>
-                            $"Poly p{s.Page} • {s.Bounds.Width:0.#}×{s.Bounds.Height:0.#}",
-                        PdfInspector.Core.Analysis.SimpleShapeKind.Curvy =>
-                            $"Curvy p{s.Page} • {s.Bounds.Width:0.#}×{s.Bounds.Height:0.#}",
-                        _ => $"Shape p{s.Page}"
-                    };
-                    lstChildren.Items.Add(new ListViewItem(label) { Tag = s });
-                }
-                lstChildren.EndUpdate();
-
-                // If you want rectangles as your existing DetectedRect list:
-                var detectedRects1 = PdfInspector.Core.Analysis.PathShapeAnalyzer.ExtractDetectedRects(analyzed);
-                Debug.WriteLine($"[Analyze] DetectedRects: {detectedRects1.Count}");
-
-
-
-                _preloadedShapes = shapes;
-
-                // Quick diagnostics
-                int segCount = 0;
-                foreach (var s in shapes) segCount += s.Segments.Count;
-
-                Debug.WriteLine($"[PathCapture] Page {currentPageOneBased}: {shapes.Count} shapes, {segCount} segments total.");
-                for (int i = 0; i < Math.Min(shapes.Count, 5); i++)
-                {
-                    var s = shapes[i];
-                    var st = s.Style;
-                    Debug.WriteLine($"  Shape #{i} — Segs={s.Segments.Count}, Stroke={st.Stroke}, Fill={st.Fill}, LW={st.LineWidth}");
-                    if (s.Segments.Count > 0)
-                    {
-                        var g0 = s.Segments[0];
-                        Debug.WriteLine($"    First seg: {g0.Op} ({g0.X1:0.##},{g0.Y1:0.##})");
-                    }
-                }
-
-                // (Optional) show them in lstChildren and set Tag = PathShape
-                if (lstChildren != null)
-                {
-                    lstChildren.BeginUpdate();
-                    lstChildren.Items.Clear();
-
-                    foreach (var s in shapes)
-                    {
-                        var label = $"p{s.Page} • {s.Segments.Count} segs •" +
-                                    ((s.Style.Fill == true) ? " Fill" : "") +
-                                    ((s.Style.Stroke == true) ? " Stroke" : "");
-                        var item = new ListViewItem(label) { Tag = s };
-                        lstChildren.Items.Add(item);
-                    }
-
-                    lstChildren.EndUpdate();
-                }
-
-                MessageBox.Show(
-                    $"Captured {shapes.Count} shape(s) with {segCount} segment(s) on page {currentPageOneBased}.\n" +
-                    $"See Output window for details.",
-                    "Preload shapes from PDF");
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show("Path capture failed:\n" + ex.Message, "PdfInspector");
-            }
-            finally
-            {
-                Cursor = Cursors.Default;
-            }
-        }
-
 
         private void UpdateUiEnabled(bool pdfLoaded)
         {
@@ -643,16 +445,6 @@ namespace PdfInspector.WinForms
         private void UpdateZoomUi()
         {
             if (numericZoomPct == null) return;
-
-
-            /*
-            tbZoomPct.Text = renderer.ZoomMode switch
-            {
-                PdfViewerZoomMode.FitWidth => "FitWidth",
-                PdfViewerZoomMode.FitHeight => "FitHeight",
-                _ => "FitBest"
-            };
-            */
         }
 
         private void RebuildChildrenList()
@@ -666,7 +458,6 @@ namespace PdfInspector.WinForms
             if (sel != null && sel.Type == RectType.Section)
             {
                 var all = overlay.GetAllOnCurrentPage();
-                //var kids = all.Where(x => x.ParentId == sel.Id).OrderBy(x => x.Type).ThenBy(x => x.Name);
                 var kids = all.Where(x => x.ParentId == sel.Id).OrderByDescending(x => x.Top).ThenBy(x => x.Left).ToList();
 
                 foreach (var k in kids)
@@ -856,7 +647,6 @@ namespace PdfInspector.WinForms
             return true;
         }
 
-        //        private int PreloadFromPdf(string pdfPath, int page, bool includeText, bool includeRects)
         private int PreloadFromPdf(string pdfPath, int page, string parentId)
         {
             var list = template.ForPage(page);  // page list to populate
@@ -896,37 +686,6 @@ namespace PdfInspector.WinForms
                 }
             }
 
-            // ---- VECTOR RECTANGLES (when you implement them) -----------------------
-            /*
-                        if (includeRects)
-                        {
-                            var rects = _extractor.GetRectangles(pdfPath, page);
-                            foreach (var v in rects)
-                            {
-                                float w = Math.Abs(v.Right - v.Left);
-                                float h = Math.Abs(v.Top - v.Bottom);
-                                if (w < 2 || h < 2) continue;
-
-                                var r = new RectEntity
-                                {
-                                    Left = v.Left,
-                                    Right = v.Right,
-                                    Top = v.Top,
-                                    Bottom = v.Bottom,
-                                    Name = "Box",
-                                    Type = RectType.Section,     // or Table / Section depending on your heuristics
-                                    ParentId = null,
-                                    Props = new RectProps(),
-                                    PageNumber = page
-                                };
-
-                                RoundToInt(r);
-                                EnsureUniqueNameScoped(list, r);
-                                list.Add(r);
-                            }
-                        }
-            */
-            // Update overlay template (if you reassign _template elsewhere)
             overlay.SetTemplate(template);
 
             return list.Count - before;
@@ -1000,8 +759,6 @@ namespace PdfInspector.WinForms
                 pageItems.Add(item);
             }
 
-
-
             pageItems.RemoveAll(i =>
                 i.Retrieval == RetrievalKind.LineH ||
                 i.Retrieval == RetrievalKind.LineV);
@@ -1029,7 +786,6 @@ namespace PdfInspector.WinForms
                 item.ParentId = sysAreas.Id;
                 pageItems.Add(item);
             }
-
 
             overlay.SetTemplate(template);
             RebuildChildrenList();

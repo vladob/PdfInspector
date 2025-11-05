@@ -38,8 +38,6 @@ namespace PdfInspector.Core.Extraction
         private static float F(float? v) => v.GetValueOrDefault();
         private static bool B(bool? v) => v.GetValueOrDefault();
 
-
-
         public static List<CapturedShape> CaptureAll(string pdfPath, int page)
         {
             using var reader = new PdfReader(pdfPath);
@@ -51,7 +49,6 @@ namespace PdfInspector.Core.Extraction
             proc.ProcessPageContent(doc.GetPage(page));
 
             // Read from PathShape.Style (if it exists)
-
 
             var shapes = listener.Shapes
                 .SelectMany(s => ClassifySegments(s, page)).ToList();
@@ -216,7 +213,6 @@ namespace PdfInspector.Core.Extraction
             bool visible = (stroke && lw > 0f) || fill;
             return (visible, lw);
         }
-
 
         private static bool IsHorizontal(PathSegment s) => Math.Abs(F(s.Y1 - s.Y2)) <= 0.75f;
         private static bool Visible(PathSegment s) => (B(s.Stroke) && s.LineWidth > 0) || B(s.Fill);

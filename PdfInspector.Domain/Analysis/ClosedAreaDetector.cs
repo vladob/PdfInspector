@@ -64,7 +64,6 @@ namespace PdfInspector.Domain
                     }
                 }
             }
-
             return areas;
         }
 

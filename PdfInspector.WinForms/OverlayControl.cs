@@ -55,8 +55,8 @@ namespace PdfInspector.WinForms
 
         public int displX = 0;
         public int displY = 0;
-        public double coefH = 1;
-        public double coefV = 1;
+        //public double coefH = 1;
+        //public double coefV = 1;
 
         // Helper to switch modes cleanly
         public void SetMode(EditorMode mode)
@@ -73,7 +73,6 @@ namespace PdfInspector.WinForms
                 // Elements mode: if we have sections and orphan elements are not allowed,
                 // auto-select the last edited/created section (or the first one)
                 var secs = GetSectionsOnCurrentPage();
-//                if (!AllowOrphanElements && secs.Count > 0)
                 if (secs.Count > 0)
                 {
                     var pick = secs.FirstOrDefault(s => s.Id == _lastEditedSectionId) ?? secs.First();
@@ -81,19 +80,6 @@ namespace PdfInspector.WinForms
                 }
             }
             Invalidate();
-        }
-
-        private List<RectEntity> EditableSetOnPage(int page)
-        {
-            var all = _template.ForPage(page);
-            if (Mode == EditorMode.Sections)
-                return all.Where(r => r.Type == RectType.Section).ToList();
-
-            // Elements mode
-            var elems = all.Where(r => r.Type != RectType.Section);
-            if (!string.IsNullOrEmpty(ActiveSectionId))
-                elems = elems.Where(r => r.ParentId == ActiveSectionId);
-            return elems.ToList();
         }
 
         public OverlayControl(PdfRenderer renderer)
@@ -194,16 +180,9 @@ namespace PdfInspector.WinForms
         {
             base.OnKeyDown(e);
             if (_selectionIds.Count == 0) return;
-            /*
-                        var page = _renderer.Page + 1;
-                        var list = EditableSetOnPage(page);
-            */
-
-
 
             if (e.KeyCode == Keys.Delete)
             {
-//                list.RemoveAll(r => _selectionIds.Contains(r.Id));
                 var master = MasterListForCurrentPage();
                 master.RemoveAll(r => _selectionIds.Contains(r.Id));
                 _selectionIds.Clear(); _primary = null;
@@ -281,9 +260,6 @@ namespace PdfInspector.WinForms
                 _activeHandle = hit;
                 _dragging = hit != HandleHit.None;
                 _dragStartScreen = e.Location;
-
-                //_geomSnapshot = SelectedEntities.ToDictionary(r => r.Id, r => CloneRect(r));
-
                 _geomSnapshot = SelectedEntities.DistinctBy(r => r.Id).ToDictionary(r => r.Id, r => CloneRect(r));
 
                 Invalidate();
@@ -312,7 +288,6 @@ namespace PdfInspector.WinForms
                 }
             }
 
-
             var newType = Mode == EditorMode.Sections ? RectType.Section : RectType.Placeholder;
 
             var rNew = new RectEntity
@@ -332,14 +307,6 @@ namespace PdfInspector.WinForms
             }
 
             RoundToInt(rNew);
-
-            /*
-                        var list = EditableSetOnPage(page);
-                        EnsureUniqueName(list, rNew);
-                        // In Elements mode, if a section is active, set parent immediately (will be validated on mouse-up)
-                        if (Mode == EditorMode.Elements && ActiveSectionId != null) rNew.ParentId = ActiveSectionId;
-                        list.Add(rNew);
-            */
 
             // If we’re in strict Elements mode with an active section, clamp new rect to section
             if (Mode == EditorMode.Elements && !AllowOrphanElements && !string.IsNullOrEmpty(ActiveSectionId))
@@ -399,8 +366,6 @@ namespace PdfInspector.WinForms
                             ClampToSection(target, activeSec);
                         }
                     }
-
-
                 }
 
                 TemplateChanged?.Invoke();
@@ -461,9 +426,6 @@ namespace PdfInspector.WinForms
                         SelectionChanged?.Invoke(_primary);
                     }
                 }
-
-
-
                 Invalidate();
             }
         }
@@ -544,15 +506,11 @@ namespace PdfInspector.WinForms
             var rect = PdfToScreen(r);
             var (fillCol, strokePen) = ColorsFor(r.Type, selected);
 
-//            using var fill = new SolidBrush(Color.FromArgb(selected ? 64 : 36, fillCol));
             using var fill = new SolidBrush(Color.FromArgb(selected ? 96 : 64, fillCol));
 
             g.FillRectangle(fill, rect);
             g.DrawRectangle(strokePen, rect);
-/*
-            using var font = new Font(FontFamily.GenericSansSerif, 8f);
-            g.DrawString($"{r.Type}: {r.Name}", font, Brushes.Black, rect.Left + 3, rect.Top + 3);
-*/
+
             if (drawHandles) DrawHandles(g, rect);
         }
 
@@ -743,8 +701,6 @@ namespace PdfInspector.WinForms
                     Regex = r.Props.Regex,
                     ParseType = r.Props.ParseType,
                     ColumnIndex = r.Props.ColumnIndex
-//                    AnchoredTo = r.Props.AnchoredTo,
-//                    Baseline = r.Props.Baseline
                 },
                 PageNumber = r.PageNumber
             };
@@ -821,44 +777,7 @@ namespace PdfInspector.WinForms
             }
         }
 
-        private void AutoAssignParentsOld()
-        {
-            var page = _renderer.Page + 1;
-            var list = _template.ForPage(page);
-
-            var containers = list.Where(r => r.Type is RectType.Section or RectType.Table).ToList();
-
-
-            var orphans = list.Where(r => r.Type != RectType.Section && r.Type != RectType.Table && r.ParentId is null ).ToList();
-
-//            foreach (var child in list)
-            foreach (var child in orphans)
-                {
-                    if (child.Type is RectType.Section or RectType.Table && child.ParentId is not null)
-                {
-                    child.ParentId = null;
-                    child.ParentName = null;
-                    continue;
-                }
-
-                var containing = containers
-                    .Where(c => c.Contains(child))
-                    .OrderBy(c => c.Width * c.Height)
-                    .FirstOrDefault();
-
-                child.ParentId = containing?.Id;
-                child.ParentName = containing?.Name; // <-- keep a readable name for the grid
-            }
-        }
-
         // ------------ Mapping helpers (page bounds) --------------------------
-        /*
-        private RectEntity? FindByIdOnCurrentPage(string id)
-        {
-            var page = _renderer.Page + 1;
-            return _template.ForPage(page).FirstOrDefault(r => r.Id == id);
-        }
-        */
 
         private List<RectEntity> MasterListForCurrentPage()
         {
@@ -975,14 +894,6 @@ namespace PdfInspector.WinForms
             return _template.ForPage(page).FirstOrDefault(x => x.Id == id && x.Type == RectType.Section);
         }
 
-        private static PdfRect ClampPointToSection(PdfRect pt, RectEntity sec)
-        {
-            // Treat pt as a point stored in PdfRect.Left/Bottom
-            float x = Math.Min(Math.Max(pt.Left, sec.Left), sec.Right);
-            float y = Math.Min(Math.Max(pt.Bottom, sec.Bottom), sec.Top);
-            return new PdfRect { Left = x, Right = x, Bottom = y, Top = y };
-        }
-
         private RectEntity? GetActiveSection()
         {
             if (string.IsNullOrEmpty(ActiveSectionId)) return null;
@@ -998,15 +909,5 @@ namespace PdfInspector.WinForms
             this.BackColor = Color.Transparent;
             this.BringToFront();
         }
-
-
-        /*
-        // Win32 scroll read (PdfRenderer manages its own scrollbars)
-        [System.Runtime.InteropServices.DllImport("user32.dll")]
-        private static extern int GetScrollPos(IntPtr hWnd, int nBar);
-
-        private const int SB_HORZ = 0;
-        private const int SB_VERT = 1;
-        */
     }
 }

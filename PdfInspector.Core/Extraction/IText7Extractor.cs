@@ -26,8 +26,6 @@ namespace PdfInspector.Core.Extraction
             using var reader = new PdfReader(pdfPath);
             using var pdf = new PdfDocument(reader);
 
-            
-
             if (page.HasValue)
             {
                 int p = page.Value; // 1-based

@@ -32,14 +32,11 @@ namespace PdfInspector.WinForms
             return Pages.Values.SelectMany(p => p).FirstOrDefault(r => r.Id == id);
         }
 
-
-
         public IEnumerable<RectEntity> SystemSectionsForPage(int page)
             => ForPage(page).Where(e => e.IsSystemContainer);
 
         public IEnumerable<RectEntity> UserSectionsForPage(int page)
             => ForPage(page).Where(e => !e.IsSystemContainer);
-
     }
 
     public enum RectType
