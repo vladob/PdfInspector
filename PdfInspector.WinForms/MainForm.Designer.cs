@@ -433,8 +433,8 @@ namespace PdfInspector.WinForms
             // 
             // tabs
             // 
-            tabs.Controls.Add(tabChildren);
             tabs.Controls.Add(tabOutline);
+            tabs.Controls.Add(tabChildren);
             tabs.Dock = DockStyle.Fill;
             tabs.Location = new Point(0, 0);
             tabs.Name = "tabs";

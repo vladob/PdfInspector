@@ -11,6 +11,7 @@
   <ItemGroup>
     <Compile Remove="MainFormOld.cs" />
     <Compile Remove="MainFormOld.Designer.cs" />
+    <Compile Remove="RectangleFinder.cs" />
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Remove="MainFormOld.resx" />

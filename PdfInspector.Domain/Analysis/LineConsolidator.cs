@@ -1,6 +1,7 @@
 ﻿using PdfInspector.WinForms;
 using System;
 using System.Collections.Generic;
+using System.ComponentModel.DataAnnotations;
 using System.Linq;
 
 namespace PdfInspector.Domain
@@ -8,8 +9,8 @@ namespace PdfInspector.Domain
     public static class LineConsolidator
     {
         // distance tolerance (in points)
-        private const float JoinTolerance = 2f;
-        private const float CollinearityTolerance = 1.0f; // Y or X diff allowed
+        private const float JoinTolerance = 1.0f;
+        private const float CollinearityTolerance = 0.0f; // Y or X diff allowed
 
         public static List<RectEntity> ConsolidateLines(IEnumerable<RectEntity> source, int pageNumber)
         {
@@ -17,14 +18,14 @@ namespace PdfInspector.Domain
 
             var horizontals = source
                 .Where(r => r.Type == RectType.HorizontalLine)
-                .OrderBy(r => r.Top)
+                .OrderByDescending(r => r.Top)
                 .ThenBy(r => r.Left)
                 .ToList();
 
             var verticals = source
                 .Where(r => r.Type == RectType.VerticalLine)
                 .OrderBy(r => r.Left)
-                .ThenBy(r => r.Top)
+                .ThenByDescending(r => r.Top)
                 .ToList();
 
             result.AddRange(MergeAligned(horizontals, isHorizontal: true, pageNumber));
@@ -67,14 +68,17 @@ namespace PdfInspector.Domain
             {
                 bool sameY = Math.Abs(a.Top - b.Top) <= CollinearityTolerance;
                 //bool touching = b.Left - a.Right <= JoinTolerance && b.Left >= a.Left;
-                bool touching = Math.Abs(b.Left - a.Right) <= JoinTolerance;
+                var t1 = b.Left - a.Right;
+                // bool touching = Math.Abs(b.Left - a.Right) <= JoinTolerance;
+                bool touching = t1 <= JoinTolerance;
                 return sameY && touching;
             }
             else
             {
                 bool sameX = Math.Abs(a.Left - b.Left) <= CollinearityTolerance;
                 //bool touching = a.Bottom - b.Top <= JoinTolerance && b.Top <= a.Bottom;
-                bool touching = Math.Abs(a.Top - b.Bottom) <= JoinTolerance;
+                var t1 = a.Bottom - b.Top;
+                bool touching = t1 <= JoinTolerance;
                 return sameX && touching;
             }
         }

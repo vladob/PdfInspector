@@ -83,6 +83,9 @@ public class RectEntity
     public bool IsSystemContainer { get; set; } = false;
     public RetrievalKind? Retrieval { get; set; } // optional metadata
 
+    public override string ToString() =>
+        $"{Type} '{Name}' (Page {PageNumber}) [{Left}, {Bottom}, {Right}, {Top}]";
+
 
     // Helpers
     public bool Contains(RectEntity child) =>

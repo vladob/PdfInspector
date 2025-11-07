@@ -20,6 +20,7 @@ using System.Reflection;
 using System.Text;
 using System.Threading.Tasks;
 using System.Windows.Forms;
+using static System.Collections.Specialized.BitVector32;
 using static System.Windows.Forms.VisualStyles.VisualStyleElement.ToolTip;
 using PdfDocument = PdfiumViewer.PdfDocument;
 
@@ -218,16 +219,35 @@ namespace PdfInspector.WinForms
 
             fitCombo.SelectedIndex = 0; // FitHeight
 
+            // --- START: Full State Reset ---
+
+            template = new TemplateModel();
+            overlay.SetTemplate(template);
+            _preloadedShapes.Clear();
+            _childrenBacking.Clear();
+            _lastSelectedId = null;
+            lastselectedChiledrenIndex = -1;
+            props.SelectedObject = null;
+
+            // Keep UI and overlay perfectly in sync:
+            rbSections.Checked = true;     // fires handler -> overlay.SetMode(Sections)
+            rbElements.Checked = false;
+            overlay.SetMode(OverlayControl.EditorMode.Sections);
+
+            overlay.ActiveSectionId = null; // Clear the active section
+            overlay.Invalidate();
             doc?.Dispose();
+            overlay.SetMode(OverlayControl.EditorMode.Sections);
+
+            // --- END: Full State Reset ---
+
             doc = PdfDocument.Load(ofd.FileName);
             currentPdfPath = ofd.FileName;
             renderer.Load(doc);
             renderer.Page = 0;
             overlay.SetDocument(doc);
 
-            // Start fresh unless user loads a template
-            template = new TemplateModel();
-            overlay.SetTemplate(template);
+
 
             RefreshPageUi();
             RebuildOutlineTree(selectId: (props.SelectedObject as RectEntity)?.Id, ensureVisible: true);
@@ -763,7 +783,7 @@ namespace PdfInspector.WinForms
                 i.Retrieval == RetrievalKind.LineH ||
                 i.Retrieval == RetrievalKind.LineV);
 
-            RectangleFinder rf = new RectangleFinder();
+            PdfInspector.Domain.Analysis.RectangleFinder rf = new PdfInspector.Domain.Analysis.RectangleFinder();
 
             var closed = rf.FindRectangles(merged);
 
@@ -829,5 +849,6 @@ namespace PdfInspector.WinForms
                 SelectItemInList(r);
             }
         }
+
     }
 }

@@ -31,7 +31,6 @@ namespace PdfInspector.Core.Extraction
         List<PathSegment> Segments
     );
 
-
     public static class PathCaptureProcessor
     {
 
@@ -158,7 +157,7 @@ namespace PdfInspector.Core.Extraction
                 .Select(seg => new PointF(F(seg.X1), F(seg.Y1)))
                 .ToList();
 
-            if (points.Count < 4)
+            if (points.Count < 2)
                 yield break; // not enough to define rectangle
 
             // Calculate bounding box
