@@ -1,29 +1,11 @@
-﻿// using iText.Kernel.Pdf;
-// using iText.Kernel.Pdf.Canvas.Parser;
-using iText.Kernel.Geom;
-using iText.Layout.Renderer;
-using PdfInspector.Core.Analysis;
-using PdfInspector.Core.Extraction;
+﻿using PdfInspector.Core.Extraction;
 using PdfInspector.Core.Model;
-using PdfInspector.Core.Parsing;
 using PdfInspector.Domain;
 using PdfInspector.Domain.Analysis;
 using PdfiumViewer;
-using System;
-using System.Collections.Generic;
-using System.ComponentModel;
+
 using System.Data;
-using System.Diagnostics;
-using System.Drawing;
-using System.Drawing.Printing;
-using System.Linq;
-using System.Reflection;
-using System.Text;
-using System.Threading.Tasks;
-using System.Windows.Forms;
-using static System.Collections.Specialized.BitVector32;
-using static System.Windows.Forms.VisualStyles.VisualStyleElement;
-using static System.Windows.Forms.VisualStyles.VisualStyleElement.ToolTip;
+
 using PdfDocument = PdfiumViewer.PdfDocument;
 
 namespace PdfInspector.WinForms
@@ -248,6 +230,9 @@ namespace PdfInspector.WinForms
             currentPdfPath = ofd.FileName;
             renderer.Load(doc);
             renderer.Page = 0;
+
+            TemplatePage templatePage = template.GetPage(1); // ensure page 1 exists
+            templatePage.Size = doc.PageSizes[0];
             overlay.SetDocument(doc);
 
 
@@ -802,74 +787,16 @@ namespace PdfInspector.WinForms
 
         private void CloseAreaDetector_Click(object sender, EventArgs e)
         {
-            if (doc == null) return;
-            var page = renderer.Page + 1;
-            var pageItems = template.ForPage(page);
-
-            // 1. Create the 'Used'-trackable lists
-            var hLines = new List<NormalizedHLine>();
-            var vLines = new List<NormalizedVLine>();
-
-            // Get all consolidated lines to be used for detection
-            var linesToSearch = pageItems
-                .Where(r => r.Retrieval == RetrievalKind.ConsolidatedLines)
-                .ToList();
-
-            foreach (var line in linesToSearch)
+            if (doc != null)
             {
-                if (line.Type == RectType.HorizontalLine)
-                {
-                    hLines.Add(new NormalizedHLine(
-                        line.Id,
-                        line.Top, 
-                        line.Bottom,
-                        line.Left - 1.0f, // Your 'trashold'
-                        line.Right + 1.0f
-                    ));
-                }
-                else if (line.Type == RectType.VerticalLine)
-                {
-                    vLines.Add(new NormalizedVLine(
-                        line.Id,
-                        line.Left,
-                        line.Right,
-                        line.Bottom - 1.0f,
-                        line.Top + 1.0f
-                    ));
-                }
+                var finder = new RectangleFinder(template, renderer.Page + 1);
+                string message = finder.Start();
+
+                RebuildOutlineTree(null, true);
+                overlay.Invalidate();
+
+                UiHelpers.ShowMessageBoxCentered(this, message, "PdfInspector");
             }
-
-            // 2. Find rectangles and mark lines
-            var finder = new RectangleFinder(); // Make sure this is instantiated
-            var foundRects = finder.FindRectangles(vLines, hLines);
-
-            // 3. Get the IDs of all lines that were used
-            var usedLineIds = new HashSet<string>();
-            foreach (var h in hLines.Where(l => l.Used))
-                usedLineIds.Add(h.OriginalId);
-            foreach (var v in vLines.Where(l => l.Used))
-                usedLineIds.Add(v.OriginalId);
-
-            // 4. Remove the used lines from the template
-            pageItems.RemoveAll(r => usedLineIds.Contains(r.Id));
-
-            // 5. Add the new "ClosedArea" rectangles
-            var sysAreas = SystemSectionManager.GetOrCreate(template, page, RetrievalKind.ClosedArea, doc.PageSizes[page - 1]);
-            SystemSectionManager.Clear(template, page, RetrievalKind.ClosedArea);
-
-            foreach (var rect in foundRects)
-            {
-                rect.PageNumber = page;
-                rect.ParentId = sysAreas.Id;
-                rect.Retrieval = RetrievalKind.ClosedArea;
-                pageItems.Add(rect);
-            }
-
-            // 6. Refresh the UI
-            RebuildOutlineTree(null, true);
-            overlay.Invalidate();
-
-            UiHelpers.ShowMessageBoxCentered(this, $"Found {foundRects.Count} closed areas. Removed {usedLineIds.Count} used lines.", "PdfInspector");
         }
 
         private void AtAfterSelect(object sender, TreeViewEventArgs e)

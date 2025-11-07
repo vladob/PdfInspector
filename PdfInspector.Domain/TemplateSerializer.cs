@@ -1,7 +1,4 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text.Json;
+﻿using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace PdfInspector.Domain
@@ -61,7 +58,8 @@ namespace PdfInspector.Domain
             foreach (var kv in model.Pages)
             {
                 var pageIndexStr = kv.Key.ToString();
-                var rects = kv.Value;
+                var templatePage = kv.Value;
+                var rects = templatePage.Rectangles;
 
                 // Sections on this page
                 var sections = rects.Where(r => r.Type == RectType.Section).ToList();

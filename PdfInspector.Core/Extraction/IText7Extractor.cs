@@ -5,7 +5,6 @@ using iText.Kernel.Pdf.Canvas.Parser.Listener;
 using PdfInspector.Core.Model;
 using PdfInspector.Core.Parsing;
 using PdfInspector.Domain;
-using System.Collections.Generic;
 
 namespace PdfInspector.Core.Extraction
 {

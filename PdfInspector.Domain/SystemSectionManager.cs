@@ -1,11 +1,8 @@
-﻿using PdfInspector.Core.Model;
-using PdfInspector.Domain;
-using System;
-using System.Collections.Generic;
+﻿using PdfInspector.Domain;
 using System.Drawing;
-using System.Linq;
 
-namespace PdfInspector.Core.Extraction
+
+namespace PdfInspector.Domain
 {
     public static class SystemSectionManager
     {

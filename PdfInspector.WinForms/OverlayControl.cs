@@ -1,15 +1,8 @@
-﻿using iText.Layout.Element;
-using iText.Layout.Renderer;
+﻿using PdfInspector.Domain;
 using PdfiumViewer;
-using System;
-using System.Collections.Generic;
 using System.Diagnostics;
-using System.Drawing;
-using System.Linq;
-using System.Windows.Forms;
-using static iText.StyledXmlParser.Jsoup.Select.Evaluator;
 
-namespace PdfInspector.Domain
+namespace PdfInspector.WinForms
 {
     public class OverlayControl : Control
     {

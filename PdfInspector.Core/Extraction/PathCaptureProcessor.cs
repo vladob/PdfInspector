@@ -3,12 +3,7 @@ using iText.Kernel.Pdf;
 using iText.Kernel.Pdf.Canvas.Parser;
 using PdfInspector.Core.Model;
 using PdfInspector.Core.Parsing;
-using System;
-using System.Collections.Generic;
 using System.Drawing;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 
 namespace PdfInspector.Core.Extraction
 {

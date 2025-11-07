@@ -1,15 +1,11 @@
-﻿using iText.Commons.Actions.Contexts;
-using iText.Kernel.Geom;
+﻿using iText.Kernel.Geom;
 using iText.Kernel.Pdf;
 using iText.Kernel.Pdf.Canvas.Parser;
 using iText.Kernel.Pdf.Canvas.Parser.Data;
 using iText.Kernel.Pdf.Canvas.Parser.Listener;
-using PdfInspector.Core.Extraction;
 using PdfInspector.Core.Model;
-using System;
-using System.Collections.Generic;
 using System.Diagnostics;
-using System.Linq;
+
 
 namespace PdfInspector.Core.Parsing
 {

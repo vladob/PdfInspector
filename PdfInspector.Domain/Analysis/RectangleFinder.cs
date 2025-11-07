@@ -1,4 +1,6 @@
 ﻿
+using System.Numerics;
+
 namespace PdfInspector.Domain.Analysis
 {
     public class NormalizedVLine(string id, double left, double right, double bottom, double top)
@@ -20,6 +22,88 @@ namespace PdfInspector.Domain.Analysis
         public float trashold = 1.0f; // Assumed from your code
         public float minWidth = 5.0f;
         public float minHeight = 5.0f;
+        public int pageNumber = 0;
+        public TemplateModel template;
+
+        public RectangleFinder(TemplateModel template, int pageNumber)
+        {
+            this.template = template;
+            this.pageNumber = pageNumber;
+        }
+        public RectangleFinder(TemplateModel template, int pageNumber, float trashold, float minWidth, float minHeight)
+        {
+            this.template = template;
+            this.trashold = trashold;
+            this.minWidth = minWidth;
+            this.minHeight = minHeight;
+            this.pageNumber = pageNumber;
+        }
+
+        public string Start()
+        {
+            var pageItems = template.ForPage(pageNumber);
+
+            // 1. Create the 'Used'-trackable lists
+            var hLines = new List<NormalizedHLine>();
+            var vLines = new List<NormalizedVLine>();
+
+            // Get all consolidated lines to be used for detection
+            var linesToSearch = pageItems
+                .Where(r => r.Retrieval == RetrievalKind.ConsolidatedLines)
+                .ToList();
+
+            foreach (var line in linesToSearch)
+            {
+                if (line.Type == RectType.HorizontalLine)
+                {
+                    hLines.Add(new NormalizedHLine(
+                        line.Id,
+                        line.Top,
+                        line.Bottom,
+                        line.Left - 1.0f, // Your 'trashold'
+                        line.Right + 1.0f
+                    ));
+                }
+                else if (line.Type == RectType.VerticalLine)
+                {
+                    vLines.Add(new NormalizedVLine(
+                        line.Id,
+                        line.Left,
+                        line.Right,
+                        line.Bottom - 1.0f,
+                        line.Top + 1.0f
+                    ));
+                }
+            }
+
+            // 2. Find rectangles
+            var foundRects = FindRectangles(vLines, hLines);
+
+            // 3. Get the IDs of all lines that were used
+            var usedLineIds = new HashSet<string>();
+            foreach (var h in hLines.Where(l => l.Used))
+                usedLineIds.Add(h.OriginalId);
+            foreach (var v in vLines.Where(l => l.Used))
+                usedLineIds.Add(v.OriginalId);
+
+            // 4. Remove the used lines from the template
+            pageItems.RemoveAll(r => usedLineIds.Contains(r.Id));
+
+            // 5. Add the new "ClosedArea" rectangles
+            var sysAreas = SystemSectionManager.GetOrCreate(template, pageNumber, RetrievalKind.ClosedArea, template.GetPage(pageNumber).Size);
+            SystemSectionManager.Clear(template, pageNumber, RetrievalKind.ClosedArea);
+
+            foreach (var rect in foundRects)
+            {
+                rect.PageNumber = pageNumber;
+                rect.ParentId = sysAreas.Id;
+                rect.Retrieval = RetrievalKind.ClosedArea;
+                pageItems.Add(rect);
+            }
+            string result = $"Found {hLines.Count} horizontal lines and {vLines.Count} vertical lines for rectangle detection.";
+            return result;
+
+        }
 
         /// <summary>
         /// Main method. Note the new signature.
@@ -82,4 +166,5 @@ namespace PdfInspector.Domain.Analysis
             return foundRectangles;
         }
     }
+
 }

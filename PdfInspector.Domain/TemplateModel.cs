@@ -1,9 +1,16 @@
-﻿using System.Collections.Generic;
-using System.ComponentModel;
-using System.Text.Json.Serialization;
-
+﻿
 namespace PdfInspector.Domain
 {
+    public class TemplatePage
+    {
+        public int PageNumber { get; set; }
+        //public float Width { get; set; }
+        //public float Height { get; set; }
+
+        public System.Drawing.SizeF Size;
+        public List<RectEntity> Rectangles { get; set; } = new();
+    }
+
     public class TemplateModel
     {
         public static TemplateModel? Current { get; private set; }
@@ -15,21 +22,31 @@ namespace PdfInspector.Domain
         // 1-based page index -> list of entities
         public int MinimalHeightNewItem { get; set; } = 8;
         public int MinimalWidthNewItem { get; set; } = 8;
-        public Dictionary<int, List<RectEntity>> Pages { get; set; } = new();
+        public Dictionary<int, TemplatePage> Pages { get; set; } = new();
+
+        public TemplatePage GetPage(int page)
+        {
+            if (!Pages.TryGetValue(page, out var templatePage))
+            {
+                templatePage = new TemplatePage { PageNumber = page };
+                Pages[page] = templatePage;
+            }
+            return templatePage;
+        }
 
         public List<RectEntity> ForPage(int page)
         {
-            if (!Pages.TryGetValue(page, out var list))
+            if (!Pages.TryGetValue(page, out var templatePage))
             {
-                list = new List<RectEntity>();
-                Pages[page] = list;
+                templatePage = new TemplatePage { PageNumber = page };
+                Pages[page] = templatePage;
             }
-            return list;
+            return templatePage.Rectangles;
         }
 
         public RectEntity? FindById(string id)
         {
-            return Pages.Values.SelectMany(p => p).FirstOrDefault(r => r.Id == id);
+            return Pages.Values.SelectMany(p => p.Rectangles).FirstOrDefault(r => r.Id == id);
         }
 
         public IEnumerable<RectEntity> SystemSectionsForPage(int page)

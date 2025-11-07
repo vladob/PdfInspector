@@ -1,7 +1,3 @@
-
-using System;
-using System.Windows.Forms;
-
 namespace PdfInspector.WinForms
 {
     internal static class Program
