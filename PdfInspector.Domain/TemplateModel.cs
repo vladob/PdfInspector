@@ -2,7 +2,7 @@
 using System.ComponentModel;
 using System.Text.Json.Serialization;
 
-namespace PdfInspector.WinForms
+namespace PdfInspector.Domain
 {
     public class TemplateModel
     {

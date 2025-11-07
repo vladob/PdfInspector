@@ -4,7 +4,7 @@ using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace PdfInspector.WinForms
+namespace PdfInspector.Domain
 {
     // === DTOs for Preferred (hierarchical) format ===
 

@@ -66,10 +66,10 @@ namespace PdfInspector.WinForms
             rightSplit = new SplitContainer();
             props = new PropertyGrid();
             tabs = new TabControl();
-            tabChildren = new TabPage();
-            lstChildren = new ListBox();
             tabOutline = new TabPage();
             treeOutline = new TreeView();
+            tabChildren = new TabPage();
+            lstChildren = new ListBox();
             Menu.SuspendLayout();
             Toolbar.SuspendLayout();
             ((System.ComponentModel.ISupportInitialize)numericZoomPct).BeginInit();
@@ -81,8 +81,8 @@ namespace PdfInspector.WinForms
             rightSplit.Panel2.SuspendLayout();
             rightSplit.SuspendLayout();
             tabs.SuspendLayout();
-            tabChildren.SuspendLayout();
             tabOutline.SuspendLayout();
+            tabChildren.SuspendLayout();
             SuspendLayout();
             // 
             // Menu
@@ -153,7 +153,7 @@ namespace PdfInspector.WinForms
             MenuItemPreloadTextsFromPdf.Name = "MenuItemPreloadTextsFromPdf";
             MenuItemPreloadTextsFromPdf.Size = new Size(215, 22);
             MenuItemPreloadTextsFromPdf.Text = "Preload texts from PDF...";
-            MenuItemPreloadTextsFromPdf.Click += cmdPreloadFromPdf_Click;
+            MenuItemPreloadTextsFromPdf.Click += CmdPreloadFromPdf_Click;
             // 
             // MenuItemPreloadShapesFromPdf
             // 
@@ -442,30 +442,6 @@ namespace PdfInspector.WinForms
             tabs.Size = new Size(457, 208);
             tabs.TabIndex = 0;
             // 
-            // tabChildren
-            // 
-            tabChildren.Controls.Add(lstChildren);
-            tabChildren.Location = new Point(4, 24);
-            tabChildren.Name = "tabChildren";
-            tabChildren.Padding = new Padding(4);
-            tabChildren.Size = new Size(449, 180);
-            tabChildren.TabIndex = 0;
-            tabChildren.Text = "Children";
-            tabChildren.UseVisualStyleBackColor = true;
-            // 
-            // lstChildren
-            // 
-            lstChildren.Dock = DockStyle.Fill;
-            lstChildren.FormattingEnabled = true;
-            lstChildren.IntegralHeight = false;
-            lstChildren.ItemHeight = 15;
-            lstChildren.Location = new Point(4, 4);
-            lstChildren.Name = "lstChildren";
-            lstChildren.SelectionMode = SelectionMode.MultiExtended;
-            lstChildren.Size = new Size(441, 172);
-            lstChildren.TabIndex = 0;
-            lstChildren.SelectedIndexChanged += OnChildren_SelectedIndexChanged;
-            // 
             // tabOutline
             // 
             tabOutline.Controls.Add(treeOutline);
@@ -489,6 +465,31 @@ namespace PdfInspector.WinForms
             treeOutline.TabIndex = 0;
             treeOutline.AfterSelect += AtAfterSelect;
             treeOutline.NodeMouseClick += OnNode_MouseClick;
+            treeOutline.KeyDown += TreeOutline_KeyDown;
+            // 
+            // tabChildren
+            // 
+            tabChildren.Controls.Add(lstChildren);
+            tabChildren.Location = new Point(4, 24);
+            tabChildren.Name = "tabChildren";
+            tabChildren.Padding = new Padding(4);
+            tabChildren.Size = new Size(449, 180);
+            tabChildren.TabIndex = 0;
+            tabChildren.Text = "Children";
+            tabChildren.UseVisualStyleBackColor = true;
+            // 
+            // lstChildren
+            // 
+            lstChildren.Dock = DockStyle.Fill;
+            lstChildren.FormattingEnabled = true;
+            lstChildren.IntegralHeight = false;
+            lstChildren.ItemHeight = 15;
+            lstChildren.Location = new Point(4, 4);
+            lstChildren.Name = "lstChildren";
+            lstChildren.SelectionMode = SelectionMode.MultiExtended;
+            lstChildren.Size = new Size(441, 172);
+            lstChildren.TabIndex = 0;
+            lstChildren.SelectedIndexChanged += OnChildren_SelectedIndexChanged;
             // 
             // MainForm
             // 
@@ -514,8 +515,8 @@ namespace PdfInspector.WinForms
             ((System.ComponentModel.ISupportInitialize)rightSplit).EndInit();
             rightSplit.ResumeLayout(false);
             tabs.ResumeLayout(false);
-            tabChildren.ResumeLayout(false);
             tabOutline.ResumeLayout(false);
+            tabChildren.ResumeLayout(false);
             ResumeLayout(false);
             PerformLayout();
         }

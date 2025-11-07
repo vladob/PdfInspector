@@ -1,9 +1,4 @@
-﻿using PdfInspector.WinForms;
-using System;
-using System.Collections.Generic;
-using System.ComponentModel.DataAnnotations;
-using System.Linq;
-
+﻿
 namespace PdfInspector.Domain
 {
     public static class LineConsolidator

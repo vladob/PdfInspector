@@ -27,7 +27,7 @@ namespace PdfInspector.Core.Parsing
         private int subpathOrder = 0; // debugging only
         private int segmentOrder = 0; // debugging only
 
-
+/*
         public record DebugShapePathElement( // debugging only
             int Path,
             string Operation,
@@ -43,8 +43,8 @@ namespace PdfInspector.Core.Parsing
             float X,
             float Y
         );
-
-        public List<DebugShapePathElement> DebugShapePaths { get; } = new();
+*/
+        //public List<DebugShapePathElement> DebugShapePaths { get; } = new();
 
         /// <summary>Shapes from the current page only. Call BeginPage before processing each page, then read Shapes and clear if needed.</summary>
         public IReadOnlyList<PathShape> Shapes => _currentPageShapes;
@@ -135,7 +135,7 @@ namespace PdfInspector.Core.Parsing
                     {
                         var p = TransformPoint(point, info.GetCtm());
                         pointOrder++;
-
+/*
                         var debugElement = new DebugShapePathElement(
                             pathOrder,
                             opName,
@@ -153,6 +153,7 @@ namespace PdfInspector.Core.Parsing
                         );
 
                         DebugShapePaths.Add(debugElement); // debugging only
+*/
                     }
 
                     if (pts.Count == 1)

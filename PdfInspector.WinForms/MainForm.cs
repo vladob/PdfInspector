@@ -7,6 +7,7 @@ using PdfInspector.Core.Extraction;
 using PdfInspector.Core.Model;
 using PdfInspector.Core.Parsing;
 using PdfInspector.Domain;
+using PdfInspector.Domain.Analysis;
 using PdfiumViewer;
 using System;
 using System.Collections.Generic;
@@ -21,6 +22,7 @@ using System.Text;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using static System.Collections.Specialized.BitVector32;
+using static System.Windows.Forms.VisualStyles.VisualStyleElement;
 using static System.Windows.Forms.VisualStyles.VisualStyleElement.ToolTip;
 using PdfDocument = PdfiumViewer.PdfDocument;
 
@@ -28,7 +30,8 @@ namespace PdfInspector.WinForms
 {
     public partial class MainForm : Form
     {
-        private readonly IPdfGeometryExtractor _extractor = new IText7Extractor();
+        private static readonly IText7Extractor text7Extractor = new();
+        private readonly IText7Extractor _extractor = text7Extractor;
         private string currentPdfPath;
         private PdfRenderer renderer;
         private OverlayControl overlay;
@@ -37,8 +40,8 @@ namespace PdfInspector.WinForms
 
         private string? _lastSelectedId;
 
-        private List<RectEntity> _childrenBacking = new();
-        private List<PathShape> _preloadedShapes = new();
+        private readonly List<RectEntity> _childrenBacking = [];
+        private readonly List<PathShape> _preloadedShapes = [];
 
         private int lastselectedChiledrenIndex = -1;
 
@@ -65,7 +68,7 @@ namespace PdfInspector.WinForms
 
         private static float F(float? v) => v.GetValueOrDefault();
         private static bool B(bool? v) => v.GetValueOrDefault();
-        private static bool Visible(PathSegment s) => (B(s.Stroke) && F(s.LineWidth) > 0f) || B(s.Fill);
+        //private static bool Visible(PathSegment s) => (B(s.Stroke) && F(s.LineWidth) > 0f) || B(s.Fill);
 
         public MainForm()
         {
@@ -197,12 +200,12 @@ namespace PdfInspector.WinForms
 
         private void OnFitCombo_SelectedIndexChanged(object sender, EventArgs e)
         {
-            switch (fitCombo.SelectedIndex)
+            renderer.ZoomMode = fitCombo.SelectedIndex switch
             {
-                case 0: renderer.ZoomMode = PdfViewerZoomMode.FitHeight; break;
-                case 1: renderer.ZoomMode = PdfViewerZoomMode.FitWidth; break;
-                default: renderer.ZoomMode = PdfViewerZoomMode.FitHeight; break;
-            }
+                0 => PdfViewerZoomMode.FitHeight,
+                1 => PdfViewerZoomMode.FitWidth,
+                _ => PdfViewerZoomMode.FitHeight,
+            };
             UpdateZoomUi();
         }
 
@@ -289,7 +292,7 @@ namespace PdfInspector.WinForms
             overlay.Invalidate();
         }
 
-        private void cmdPreloadFromPdf_Click(object sender, EventArgs e)
+        private void CmdPreloadFromPdf_Click(object sender, EventArgs e)
         {
             if (string.IsNullOrWhiteSpace(currentPdfPath) || !System.IO.File.Exists(currentPdfPath))
             {
@@ -351,22 +354,6 @@ namespace PdfInspector.WinForms
 
 
             var shapes = PathCaptureProcessor.CaptureAll(currentPdfPath, currentPageOneBased);
-
-            // visibility filter
-            IEnumerable<CapturedShape> FilterByVisibility(IEnumerable<CapturedShape> s) => opts.Visibility switch
-            {
-                ShapeVisibility.Visible => s.Where(x => B(x.Visible)),
-                ShapeVisibility.Hidden => s.Where(x => !B(x.Visible)),
-                _ => s
-            };
-
-            // retrieval filter
-            IEnumerable<CapturedShape> FilterByRetrieval(IEnumerable<CapturedShape> s) => opts.Retrieval switch
-            {
-                ShapeRetrievalMode.Rectangles => s.Where(x => x.Kind == ShapeKind.Rectangle),
-                ShapeRetrievalMode.Lines => s.Where(x => x.Kind is ShapeKind.LineH or ShapeKind.LineV),
-                _ => s
-            };
 
             // Add entities under the appropriate section
             foreach (var sh in shapes)
@@ -474,8 +461,7 @@ namespace PdfInspector.WinForms
             lstChildren.Items.Clear();
             _childrenBacking.Clear();
 
-            var sel = props.SelectedObject as RectEntity;
-            if (sel != null && sel.Type == RectType.Section)
+            if (props.SelectedObject is RectEntity sel && sel.Type == RectType.Section)
             {
                 var all = overlay.GetAllOnCurrentPage();
                 var kids = all.Where(x => x.ParentId == sel.Id).OrderByDescending(x => x.Top).ThenBy(x => x.Left).ToList();
@@ -611,7 +597,7 @@ namespace PdfInspector.WinForms
         private static string NodeKeyFor(RectEntity r) => $"{r.Type}:{r.Id}";
         private const string OrphansNodeKey = "OrphansRoot";
 
-        private HashSet<string> CaptureExpandedNodeKeys(TreeView tv)
+        private static HashSet<string> CaptureExpandedNodeKeys(System.Windows.Forms.TreeView tv)
         {
             var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             void Walk(TreeNode n)
@@ -624,7 +610,7 @@ namespace PdfInspector.WinForms
             return set;
         }
 
-        private void RestoreExpandedNodeKeys(TreeView tv, HashSet<string> keys)
+        private static void RestoreExpandedNodeKeys(System.Windows.Forms.TreeView tv, HashSet<string> keys)
         {
             void Walk(TreeNode n)
             {
@@ -635,7 +621,7 @@ namespace PdfInspector.WinForms
         }
 
         // Find a node by a predicate (by Id, etc.)
-        private TreeNode? FindNode(TreeView tv, Func<TreeNode, bool> match)
+        private static TreeNode? FindNode(System.Windows.Forms.TreeView tv, Func<TreeNode, bool> match)
         {
             TreeNode? found = null;
             bool DFS(TreeNode n)
@@ -715,7 +701,7 @@ namespace PdfInspector.WinForms
         {
             if (string.IsNullOrWhiteSpace(text)) return "Value";
             var t = text.Trim().Replace("\r", " ").Replace("\n", " ");
-            return t.Length <= 24 ? t : t.Substring(0, 24) + "…";
+            return t.Length <= 24 ? t : string.Concat(t.AsSpan(0, 24), "…");
         }
 
         private static void RoundToInt(RectEntity r)
@@ -783,63 +769,107 @@ namespace PdfInspector.WinForms
                 i.Retrieval == RetrievalKind.LineH ||
                 i.Retrieval == RetrievalKind.LineV);
 
-            PdfInspector.Domain.Analysis.RectangleFinder rf = new PdfInspector.Domain.Analysis.RectangleFinder();
+            /*
+                        PdfInspector.Domain.Analysis.RectangleFinder rf = new PdfInspector.Domain.Analysis.RectangleFinder();
 
-            var closed = rf.FindRectangles(merged);
+                        var closed = rf.FindRectangles(merged);
 
-            // 2. Merge them into composite rectangles
-            List<RectEntity> mergedrectangles = rf.MergeRectangles(closed);
+                        // 2. Merge them into composite rectangles
+                        List<RectEntity> mergedrectangles = rf.MergeRectangles(closed);
 
-            // create or reuse system section
-            var sysAreas = SystemSectionManager.GetOrCreate(template, page, RetrievalKind.ClosedArea, doc.PageSizes[page - 1]);
-            SystemSectionManager.Clear(template, page, RetrievalKind.ClosedArea);
+                        // create or reuse system section
+                        var sysAreas = SystemSectionManager.GetOrCreate(template, page, RetrievalKind.ClosedArea, doc.PageSizes[page - 1]);
+                        SystemSectionManager.Clear(template, page, RetrievalKind.ClosedArea);
 
-            // add closed areas
-            foreach (var item in closed)
-            {
-                item.ParentId = sysAreas.Id;
-                pageItems.Add(item);
-            }
+                        // add closed areas
+                        foreach (var item in closed)
+                        {
+                            item.ParentId = sysAreas.Id;
+                            pageItems.Add(item);
+                        }
 
-            foreach (var item in mergedrectangles)
-            {
-                item.ParentId = sysAreas.Id;
-                pageItems.Add(item);
-            }
+                        foreach (var item in mergedrectangles)
+                        {
+                            item.ParentId = sysAreas.Id;
+                            pageItems.Add(item);
+                        }
+            */
 
             overlay.SetTemplate(template);
             RebuildChildrenList();
             RebuildOutlineTree(selectId: null, ensureVisible: true);
-
         }
 
         private void CloseAreaDetector_Click(object sender, EventArgs e)
         {
-            var page = (renderer?.Page ?? 0) + 1;
+            if (doc == null) return;
+            var page = renderer.Page + 1;
             var pageItems = template.ForPage(page);
 
-            var consolidated = pageItems
+            // 1. Create the 'Used'-trackable lists
+            var hLines = new List<NormalizedHLine>();
+            var vLines = new List<NormalizedVLine>();
+
+            // Get all consolidated lines to be used for detection
+            var linesToSearch = pageItems
                 .Where(r => r.Retrieval == RetrievalKind.ConsolidatedLines)
                 .ToList();
 
-            // find closed rectangular areas
-            var closed = ClosedAreaDetector.FindClosedAreas(consolidated, page);
+            foreach (var line in linesToSearch)
+            {
+                if (line.Type == RectType.HorizontalLine)
+                {
+                    hLines.Add(new NormalizedHLine(
+                        line.Id,
+                        line.Top, 
+                        line.Bottom,
+                        line.Left - 1.0f, // Your 'trashold'
+                        line.Right + 1.0f
+                    ));
+                }
+                else if (line.Type == RectType.VerticalLine)
+                {
+                    vLines.Add(new NormalizedVLine(
+                        line.Id,
+                        line.Left,
+                        line.Right,
+                        line.Bottom - 1.0f,
+                        line.Top + 1.0f
+                    ));
+                }
+            }
 
-            // create or reuse system section
+            // 2. Find rectangles and mark lines
+            var finder = new RectangleFinder(); // Make sure this is instantiated
+            var foundRects = finder.FindRectangles(vLines, hLines);
+
+            // 3. Get the IDs of all lines that were used
+            var usedLineIds = new HashSet<string>();
+            foreach (var h in hLines.Where(l => l.Used))
+                usedLineIds.Add(h.OriginalId);
+            foreach (var v in vLines.Where(l => l.Used))
+                usedLineIds.Add(v.OriginalId);
+
+            // 4. Remove the used lines from the template
+            pageItems.RemoveAll(r => usedLineIds.Contains(r.Id));
+
+            // 5. Add the new "ClosedArea" rectangles
             var sysAreas = SystemSectionManager.GetOrCreate(template, page, RetrievalKind.ClosedArea, doc.PageSizes[page - 1]);
             SystemSectionManager.Clear(template, page, RetrievalKind.ClosedArea);
 
-            // add closed areas
-            foreach (var item in closed)
+            foreach (var rect in foundRects)
             {
-                item.ParentId = sysAreas.Id;
-                pageItems.Add(item);
+                rect.PageNumber = page;
+                rect.ParentId = sysAreas.Id;
+                rect.Retrieval = RetrievalKind.ClosedArea;
+                pageItems.Add(rect);
             }
 
-            overlay.SetTemplate(template);
-            RebuildChildrenList();
-            RebuildOutlineTree(selectId: null, ensureVisible: true);
+            // 6. Refresh the UI
+            RebuildOutlineTree(null, true);
+            overlay.Invalidate();
 
+            UiHelpers.ShowMessageBoxCentered(this, $"Found {foundRects.Count} closed areas. Removed {usedLineIds.Count} used lines.", "PdfInspector");
         }
 
         private void AtAfterSelect(object sender, TreeViewEventArgs e)
@@ -847,6 +877,32 @@ namespace PdfInspector.WinForms
             if (e.Node?.Tag is RectEntity r)
             {
                 SelectItemInList(r);
+            }
+        }
+
+        private void TreeOutline_KeyDown(object? sender, KeyEventArgs e)
+        {
+            if (e.KeyCode == Keys.Delete)
+            {
+                var node = treeOutline.SelectedNode;
+                if (node?.Tag is RectEntity re)
+                {
+                    // Remove from the underlying page list shown by the overlay
+                    // Replace `overlay` with your OverlayControl instance name:
+                    var pageList = overlay.GetAllOnCurrentPage();
+                    pageList.RemoveAll(r => r.Id == re.Id);
+
+                    // If you want cascading delete for a section, also:
+                    // pageList.RemoveAll(r => r.ParentId == re.Id);
+
+                    // Update UI: remove node, clear props, and repaint overlay
+                    node.Remove();
+                    props.SelectedObject = null;
+                    overlay.Invalidate();
+                }
+
+                e.Handled = true;          // mark handled
+                e.SuppressKeyPress = true; // prevent the system beep
             }
         }
 

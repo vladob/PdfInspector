@@ -1,5 +1,4 @@
 ﻿using PdfInspector.Domain;
-using PdfInspector.WinForms;
 using System.ComponentModel;
 using System.Text.Json.Serialization;
 

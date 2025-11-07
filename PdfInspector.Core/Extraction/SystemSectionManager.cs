@@ -1,5 +1,5 @@
 ﻿using PdfInspector.Core.Model;
-using PdfInspector.WinForms;
+using PdfInspector.Domain;
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -39,9 +39,6 @@ namespace PdfInspector.Core.Extraction
                 };
                 items.Add(section); // <-- add to the page list
             }
-
-            var w = 0;
-
             return section;
         }
 

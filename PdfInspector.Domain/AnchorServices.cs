@@ -1,5 +1,4 @@
-﻿// AnchorServices.cs
-using System.ComponentModel;
+﻿using System.ComponentModel;
 using System.Globalization;
 
 public static class AnchorServices

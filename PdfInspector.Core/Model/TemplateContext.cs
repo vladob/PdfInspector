@@ -1,4 +1,4 @@
-﻿using PdfInspector.WinForms;
+﻿using PdfInspector.Domain;
 
 namespace PdfInspector.Core.Model
 {

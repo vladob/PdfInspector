@@ -9,7 +9,7 @@ using System.Linq;
 using System.Windows.Forms;
 using static iText.StyledXmlParser.Jsoup.Select.Evaluator;
 
-namespace PdfInspector.WinForms
+namespace PdfInspector.Domain
 {
     public class OverlayControl : Control
     {

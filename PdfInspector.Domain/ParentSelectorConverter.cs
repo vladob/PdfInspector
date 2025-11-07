@@ -1,8 +1,5 @@
-﻿using PdfInspector.WinForms;
-using System;
-using System.ComponentModel;
+﻿using System.ComponentModel;
 using System.Globalization;
-using System.Linq;
 
 namespace PdfInspector.Domain
 {
@@ -14,10 +11,10 @@ namespace PdfInspector.Domain
         public override StandardValuesCollection GetStandardValues(ITypeDescriptorContext context)
         {
             if (context?.Instance is not RectEntity current) 
-                return new(new string[0]);
+                return new(Array.Empty<string>());
 
             var tpl = TemplateModel.Current;
-            if (tpl is null) return new(new string[0]);
+            if (tpl is null) return new(Array.Empty<string>());
 
             // look on the same page
             var pageList = tpl.ForPage(current.PageNumber);
