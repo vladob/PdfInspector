@@ -3,7 +3,7 @@ using iText.Kernel.Pdf;
 using iText.Kernel.Pdf.Canvas.Parser;
 using iText.Kernel.Pdf.Canvas.Parser.Data;
 using iText.Kernel.Pdf.Canvas.Parser.Listener;
-using PdfInspector.Core.Model;
+using PdfInspector.Domain.Model;
 using System.Diagnostics;
 
 

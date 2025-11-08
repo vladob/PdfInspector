@@ -1,4 +1,5 @@
-﻿using System.ComponentModel;
+﻿using PdfInspector.Domain.Model;
+using System.ComponentModel;
 using System.Globalization;
 
 namespace PdfInspector.Domain

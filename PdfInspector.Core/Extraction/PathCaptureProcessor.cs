@@ -1,14 +1,15 @@
 ﻿using iText.Kernel.Geom;
 using iText.Kernel.Pdf;
 using iText.Kernel.Pdf.Canvas.Parser;
-using PdfInspector.Core.Model;
 using PdfInspector.Core.Parsing;
+using PdfInspector.Domain.Model;
 using System.Drawing;
 
 namespace PdfInspector.Core.Extraction
 {
-    using RectF = System.Drawing.RectangleF;
 
+    using RectF = System.Drawing.RectangleF;
+/*
     public enum ShapeKind
     {
         LineH,
@@ -25,7 +26,7 @@ namespace PdfInspector.Core.Extraction
         float LineWidth,
         List<PathSegment> Segments
     );
-
+*/
     public static class PathCaptureProcessor
     {
 

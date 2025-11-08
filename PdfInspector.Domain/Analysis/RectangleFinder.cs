@@ -1,4 +1,5 @@
 ﻿
+using PdfInspector.Domain.Model;
 using System.Numerics;
 
 namespace PdfInspector.Domain.Analysis

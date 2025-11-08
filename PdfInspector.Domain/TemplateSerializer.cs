@@ -1,4 +1,5 @@
-﻿using System.Text.Json;
+﻿using PdfInspector.Domain.Model;
+using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace PdfInspector.Domain

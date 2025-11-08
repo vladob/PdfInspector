@@ -1,23 +1,35 @@
 ﻿
+using PdfInspector.Domain.Model;
+
 namespace PdfInspector.Domain
 {
-    public static class LineConsolidator
+    public class LineConsolidator
     {
         // distance tolerance (in points)
         private const float JoinTolerance = 1.0f;
         private const float CollinearityTolerance = 0.0f; // Y or X diff allowed
+        public int pageNumber = 0;
+        public TemplateModel template;
 
-        public static List<RectEntity> ConsolidateLines(IEnumerable<RectEntity> source, int pageNumber)
+        public LineConsolidator(TemplateModel template, int pageNumber)
         {
+            this.template = template;
+            this.pageNumber = pageNumber;
+        }
+
+        public List<RectEntity> ConsolidateLines()
+        {
+            var pageItems = template.ForPage(pageNumber);
+
             var result = new List<RectEntity>();
 
-            var horizontals = source
+            var horizontals = pageItems
                 .Where(r => r.Type == RectType.HorizontalLine)
                 .OrderByDescending(r => r.Top)
                 .ThenBy(r => r.Left)
                 .ToList();
 
-            var verticals = source
+            var verticals = pageItems
                 .Where(r => r.Type == RectType.VerticalLine)
                 .OrderBy(r => r.Left)
                 .ThenByDescending(r => r.Top)
@@ -26,10 +38,25 @@ namespace PdfInspector.Domain
             result.AddRange(MergeAligned(horizontals, isHorizontal: true, pageNumber));
             result.AddRange(MergeAligned(verticals, isHorizontal: false, pageNumber));
 
+            // create or reuse the system section
+            var sysMerged = SystemSectionManager.GetOrCreate(template, pageNumber, RetrievalKind.ConsolidatedLines, template.GetPage(pageNumber).Size);
+            SystemSectionManager.Clear(template, pageNumber, RetrievalKind.ConsolidatedLines);
+
+            foreach (var item in result)
+            {
+                item.ParentId = sysMerged.Id;
+                item.Retrieval = RetrievalKind.ConsolidatedLines;
+                pageItems.Add(item);
+            }
+
+            pageItems.RemoveAll(i =>
+                i.Retrieval == RetrievalKind.LineH ||
+                i.Retrieval == RetrievalKind.LineV);
+
             return result;
         }
 
-        private static IEnumerable<RectEntity> MergeAligned(List<RectEntity> lines, bool isHorizontal, int pageNumber)
+        private IEnumerable<RectEntity> MergeAligned(List<RectEntity> lines, bool isHorizontal, int pageNumber)
         {
             var merged = new List<RectEntity>();
             if (lines.Count == 0)
@@ -57,7 +84,7 @@ namespace PdfInspector.Domain
             return merged;
         }
 
-        private static bool CanMerge(RectEntity a, RectEntity b, bool isHorizontal)
+        private bool CanMerge(RectEntity a, RectEntity b, bool isHorizontal)
         {
             if (isHorizontal)
             {
@@ -78,7 +105,7 @@ namespace PdfInspector.Domain
             }
         }
 
-        private static RectEntity MergeTwo(RectEntity a, RectEntity b, bool isHorizontal)
+        private RectEntity MergeTwo(RectEntity a, RectEntity b, bool isHorizontal)
         {
             var merged = CloneLine(a);
             if (isHorizontal)
@@ -97,7 +124,7 @@ namespace PdfInspector.Domain
             return merged;
         }
 
-        private static RectEntity CloneLine(RectEntity src)
+        private RectEntity CloneLine(RectEntity src)
         {
             return new RectEntity
             {

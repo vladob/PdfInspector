@@ -1,7 +1,7 @@
 ﻿using PdfInspector.Core.Extraction;
-using PdfInspector.Core.Model;
 using PdfInspector.Domain;
 using PdfInspector.Domain.Analysis;
+using PdfInspector.Domain.Model;
 using PdfiumViewer;
 
 using System.Data;
@@ -19,12 +19,7 @@ namespace PdfInspector.WinForms
         private OverlayControl overlay;
         private PdfDocument? doc;
         private TemplateModel template = new();
-
-        private string? _lastSelectedId;
-
         private readonly List<RectEntity> _childrenBacking = [];
-        private readonly List<PathShape> _preloadedShapes = [];
-
         private int lastselectedChiledrenIndex = -1;
 
         public enum ShapeVisibility
@@ -47,10 +42,6 @@ namespace PdfInspector.WinForms
             public ShapeRetrievalMode Retrieval { get; set; } = ShapeRetrievalMode.All;
         }
         ShapePreloadOptions opts;
-
-        private static float F(float? v) => v.GetValueOrDefault();
-        private static bool B(bool? v) => v.GetValueOrDefault();
-        //private static bool Visible(PathSegment s) => (B(s.Stroke) && F(s.LineWidth) > 0f) || B(s.Fill);
 
         public MainForm()
         {
@@ -130,7 +121,7 @@ namespace PdfInspector.WinForms
 
         private void OnOverlay_SelectionChanged(RectEntity? sel)
         {
-            _lastSelectedId = sel?.Id;
+            //_lastSelectedId = sel?.Id;
 
             if (sel != null)
             {
@@ -208,9 +199,9 @@ namespace PdfInspector.WinForms
 
             template = new TemplateModel();
             overlay.SetTemplate(template);
-            _preloadedShapes.Clear();
+            //_preloadedShapes.Clear();
             _childrenBacking.Clear();
-            _lastSelectedId = null;
+            //_lastSelectedId = null;
             lastselectedChiledrenIndex = -1;
             props.SelectedObject = null;
 
@@ -234,8 +225,6 @@ namespace PdfInspector.WinForms
             TemplatePage templatePage = template.GetPage(1); // ensure page 1 exists
             templatePage.Size = doc.PageSizes[0];
             overlay.SetDocument(doc);
-
-
 
             RefreshPageUi();
             RebuildOutlineTree(selectId: (props.SelectedObject as RectEntity)?.Id, ensureVisible: true);
@@ -277,112 +266,9 @@ namespace PdfInspector.WinForms
             overlay.Invalidate();
         }
 
-        private void CmdPreloadFromPdf_Click(object sender, EventArgs e)
-        {
-            if (string.IsNullOrWhiteSpace(currentPdfPath) || !System.IO.File.Exists(currentPdfPath))
-            {
-                //                MessageBox.Show(this, "Open a PDF first.", "PDFInspector", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                UiHelpers.ShowMessageBoxCentered(this, $"Open a PDF first.", "PDFInspector");
-
-                return;
-            }
-
-            int page = renderer.Page + 1;  // PdfRenderer is 0-based, your TemplateModel uses 1-based
-            SizeF pageSize = doc.PageSizes[renderer.Page];
-            var sysTxt = SystemSectionManager.GetOrCreate(template, page, RetrievalKind.TextBounds, pageSize);
-
-            //int page = renderer.Page + 1;  // PdfRenderer is 0-based, your TemplateModel uses 1-based
-            //            bool includeText = true;         // decide via UI later
-            //            bool includeRects = false;        // rectangles when you implement DetectRectangles
-
-            int added = PreloadFromPdf(currentPdfPath, page, sysTxt.Id);
-
-            // reflect the new data immediately
-            overlay.SetTemplate(template);
-
-            // show everything after preload (including orphans)
-            overlay.ActiveSectionId = null;
-
-            // refresh panes now
-            RebuildChildrenList();
-            RebuildOutlineTree(selectId: (props.SelectedObject as RectEntity)?.Id, ensureVisible: true);
-
-            if (_childrenBacking.Count > 0)
-            {
-                lstChildren.SelectedIndex = 0;   // triggers your existing handlers -> overlay draw + props
-            }
-            UiHelpers.ShowMessageBoxCentered(this, $"Preloaded {added} items from page {page}.", "PDFInspector");
-        }
-
         private void CloseApp(object sender, EventArgs e)
         {
             Close();
-        }
-
-        private async void MenuItemPreloadShapesFromPdf_Click(object sender, EventArgs e)
-        {
-            int currentPageOneBased = (renderer?.Page ?? 0) + 1;
-            int page = currentPageOneBased;
-            var pageItems = template.ForPage(page);
-
-            SizeF pageSize = doc.PageSizes[page - 1];
-
-            // Create/reuse the three system sections
-            var sysH = SystemSectionManager.GetOrCreate(template, page, RetrievalKind.LineH, pageSize);
-            var sysV = SystemSectionManager.GetOrCreate(template, page, RetrievalKind.LineV, pageSize);
-            var sysR = SystemSectionManager.GetOrCreate(template, page, RetrievalKind.Rectangle, pageSize);
-
-            // Clear previous auto-generated items under those sections (only those!)
-            SystemSectionManager.Clear(template, page, RetrievalKind.LineH);
-            SystemSectionManager.Clear(template, page, RetrievalKind.LineV);
-            SystemSectionManager.Clear(template, page, RetrievalKind.Rectangle);
-
-
-            var shapes = PathCaptureProcessor.CaptureAll(currentPdfPath, currentPageOneBased);
-
-            // Add entities under the appropriate section
-            foreach (var sh in shapes)
-            {
-                var section = sh.Kind switch
-                {
-                    ShapeKind.LineH => sysH,
-                    ShapeKind.LineV => sysV,
-                    _ => sysR
-                };
-
-                var item = new RectEntity
-                {
-                    Left = sh.Bounds.Left,
-                    Right = sh.Bounds.Right,
-                    //                    Bottom = sh.Bounds.Bottom,
-                    //                    Top = sh.Bounds.Top,
-                    Bottom = sh.Bounds.Top,
-                    Top = sh.Bounds.Bottom,
-                    Type = sh.Kind switch
-                    {
-                        ShapeKind.LineH => RectType.HorizontalLine,
-                        ShapeKind.LineV => RectType.VerticalLine,
-                        _ => RectType.Rectangle
-                    },
-                    Name = sh.Kind.ToString(),
-                    ParentId = section.Id,
-                    Retrieval = sh.Kind switch
-                    {
-                        ShapeKind.LineH => RetrievalKind.LineH,
-                        ShapeKind.LineV => RetrievalKind.LineV,
-                        _ => RetrievalKind.Rectangle
-                    },
-                    Props = new RectProps(),
-                    PageNumber = page
-                };
-
-                RoundToInt(item);
-                pageItems.Add(item);
-            }
-
-            overlay.SetTemplate(template);
-            RebuildChildrenList();
-            RebuildOutlineTree(selectId: null, ensureVisible: true);
         }
 
         private void UpdateUiEnabled(bool pdfLoaded)
@@ -477,7 +363,6 @@ namespace PdfInspector.WinForms
                     }
                 }
             }
-
             lstChildren.EndUpdate();
         }
 
@@ -574,7 +459,6 @@ namespace PdfInspector.WinForms
                     if (top != null) treeOutline.TopNode = top;
                 }
             }
-
             treeOutline.EndUpdate();
         }
 
@@ -638,141 +522,6 @@ namespace PdfInspector.WinForms
             return true;
         }
 
-        private int PreloadFromPdf(string pdfPath, int page, string parentId)
-        {
-            var list = template.ForPage(page);  // page list to populate
-
-            int before = list.Count;
-
-            // ---- TEXT SPANS --------------------------------------------------------
-            //if (includeText)
-            {
-                // Request ONLY this page so we can label rects correctly
-                var spans = _extractor.GetTextSpans(pdfPath, page);
-
-                foreach (var t in spans)
-                {
-                    // tiny filter to skip noise
-                    float w = Math.Abs(t.Right - t.Left);
-                    float h = Math.Abs(t.Top - t.Bottom);
-                    if (w < 2 || h < 2) continue; // tweak thresholds as you like
-
-                    var r = new RectEntity
-                    {
-                        Left = t.Left,
-                        Right = t.Right,
-                        Top = t.Top,
-                        Bottom = t.Bottom,
-                        // Use a short display name; you can keep full text in Props later if needed
-                        Name = MakeShortName(t.Text),
-                        Type = RectType.Value,           // or Placeholder – your choice
-                        ParentId = parentId,                 // you can auto-assign later
-                        Props = new RectProps(),
-                        PageNumber = page
-                    };
-
-                    RoundToInt(r);               // optional: snap to “grid” as you prefer
-                    EnsureUniqueNameScoped(list, r);
-                    list.Add(r);
-                }
-            }
-
-            overlay.SetTemplate(template);
-
-            return list.Count - before;
-        }
-
-        private static string MakeShortName(string? text)
-        {
-            if (string.IsNullOrWhiteSpace(text)) return "Value";
-            var t = text.Trim().Replace("\r", " ").Replace("\n", " ");
-            return t.Length <= 24 ? t : string.Concat(t.AsSpan(0, 24), "…");
-        }
-
-        private static void RoundToInt(RectEntity r)
-        {
-            r.Left = (float)Math.Round(r.Left);
-            r.Right = (float)Math.Round(r.Right);
-            r.Top = (float)Math.Round(r.Top);
-            r.Bottom = (float)Math.Round(r.Bottom);
-        }
-
-        // Scoped uniqueness: Sections by section-scope; Elements by sibling scope
-        private static void EnsureUniqueNameScoped(List<RectEntity> pageList, RectEntity r)
-        {
-            // Section names unique among sections
-            if (r.Type == RectType.Section)
-            {
-                string baseName = string.IsNullOrWhiteSpace(r.Name) ? "Section" : r.Name.Trim();
-                string cand = baseName; int i = 1;
-                while (pageList.Any(x => !ReferenceEquals(x, r) && x.Type == RectType.Section &&
-                                         string.Equals(x.Name, cand, StringComparison.OrdinalIgnoreCase)))
-                    cand = $"{baseName}_{++i}";
-                r.Name = cand;
-                return;
-            }
-
-            // Elements: unique within same ParentId
-            string baseName2 = string.IsNullOrWhiteSpace(r.Name) ? r.Type.ToString() : r.Name.Trim();
-            string scope = r.ParentId ?? "__PAGE__ORPHANS__";
-            string cand2 = baseName2; int j = 1;
-
-            while (pageList.Any(x => !ReferenceEquals(x, r) &&
-                                     (x.ParentId ?? "__PAGE__ORPHANS__") == scope &&
-                                     string.Equals(x.Name, cand2, StringComparison.OrdinalIgnoreCase)))
-                cand2 = $"{baseName2}_{++j}";
-
-            r.Name = cand2;
-        }
-
-        private void MergecollinearLines_Click(object sender, EventArgs e)
-        {
-            var page = (renderer?.Page ?? 0) + 1;
-            var pageItems = template.ForPage(page);
-
-            // source lines = only natural horizontal and vertical lines
-            var linesToMerge = pageItems
-                .Where(r => r.Retrieval == RetrievalKind.LineH || r.Retrieval == RetrievalKind.LineV)
-                .ToList();
-
-            var merged = LineConsolidator.ConsolidateLines(linesToMerge, page);
-
-            // create or reuse the system section
-            var sysMerged = SystemSectionManager.GetOrCreate(template, page, RetrievalKind.ConsolidatedLines, doc.PageSizes[page - 1]);
-            //sysMerged.IsSystemContainer = true;
-            SystemSectionManager.Clear(template, page, RetrievalKind.ConsolidatedLines);
-
-            // add merged lines
-            foreach (var item in merged)
-            {
-                item.ParentId = sysMerged.Id;
-                item.Retrieval = RetrievalKind.ConsolidatedLines;
-                pageItems.Add(item);
-            }
-
-            pageItems.RemoveAll(i =>
-                i.Retrieval == RetrievalKind.LineH ||
-                i.Retrieval == RetrievalKind.LineV);
-
-            overlay.SetTemplate(template);
-            RebuildChildrenList();
-            RebuildOutlineTree(selectId: null, ensureVisible: true);
-        }
-
-        private void CloseAreaDetector_Click(object sender, EventArgs e)
-        {
-            if (doc != null)
-            {
-                var finder = new RectangleFinder(template, renderer.Page + 1);
-                string message = finder.Start();
-
-                RebuildOutlineTree(null, true);
-                overlay.Invalidate();
-
-                UiHelpers.ShowMessageBoxCentered(this, message, "PdfInspector");
-            }
-        }
-
         private void AtAfterSelect(object sender, TreeViewEventArgs e)
         {
             if (e.Node?.Tag is RectEntity r)
@@ -807,5 +556,59 @@ namespace PdfInspector.WinForms
             }
         }
 
+        private void CmdPreloadFromPdf_Click(object sender, EventArgs e)
+        {
+            if (doc != null)
+            {
+                var spans = _extractor.GetTextSpans(currentPdfPath, renderer.Page + 1);
+                //var shapes = PathCaptureProcessor.CaptureAll(currentPdfPath, renderer.Page + 1);
+
+                var textLoader = new LoadTexts(template, renderer.Page + 1);
+                var textItems = textLoader.GetTexts((List<TextSpan>)spans);
+
+                RebuildOutlineTree(null, true);
+                overlay.Invalidate();
+            }
+        }
+
+        private void MenuItemPreloadShapesFromPdf_Click(object sender, EventArgs e)
+        {
+            if (doc != null)
+            {
+                var shapes = PathCaptureProcessor.CaptureAll(currentPdfPath, renderer.Page + 1);
+
+                var lineConsolidator = new LoadShapes(template, renderer.Page + 1);
+                var merged = lineConsolidator.GetShapes(shapes);
+
+                RebuildOutlineTree(null, true);
+                overlay.Invalidate();
+            }
+        }
+
+        private void MergeCollinearLines_Click(object sender, EventArgs e)
+        {
+            if (doc != null)
+            {
+                var lineConsolidator = new LineConsolidator(template, renderer.Page + 1);
+                var merged = lineConsolidator.ConsolidateLines();
+
+                RebuildOutlineTree(null, true);
+                overlay.Invalidate();
+            }
+        }
+
+        private void CloseAreaDetector_Click(object sender, EventArgs e)
+        {
+            if (doc != null)
+            {
+                var finder = new RectangleFinder(template, renderer.Page + 1);
+                string message = finder.Start();
+
+                RebuildOutlineTree(null, true);
+                overlay.Invalidate();
+
+                UiHelpers.ShowMessageBoxCentered(this, message, "PdfInspector");
+            }
+        }
     }
 }

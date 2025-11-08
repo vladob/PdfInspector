@@ -172,7 +172,7 @@ namespace PdfInspector.WinForms
             menuItemMergeLines.Name = "menuItemMergeLines";
             menuItemMergeLines.Size = new Size(215, 22);
             menuItemMergeLines.Text = "Merge collinear lines";
-            menuItemMergeLines.Click += MergecollinearLines_Click;
+            menuItemMergeLines.Click += MergeCollinearLines_Click;
             // 
             // MenuCloseAreaDetector
             // 

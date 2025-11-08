@@ -1,5 +1,5 @@
 ﻿using System.Drawing;
-using PdfInspector.Core.Model;
+using PdfInspector.Domain.Model;
 
 namespace PdfInspector.Core.Analysis
 {

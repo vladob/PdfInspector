@@ -2,9 +2,9 @@
 using iText.Kernel.Pdf.Canvas.Parser;
 using iText.Kernel.Pdf.Canvas.Parser.Data;
 using iText.Kernel.Pdf.Canvas.Parser.Listener;
-using PdfInspector.Core.Model;
 using PdfInspector.Core.Parsing;
 using PdfInspector.Domain;
+using PdfInspector.Domain.Model;
 
 namespace PdfInspector.Core.Extraction
 {

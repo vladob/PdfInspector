@@ -1,5 +1,4 @@
-﻿
-namespace PdfInspector.Domain
+﻿namespace PdfInspector.Domain.Model
 {
     public class TemplatePage
     {

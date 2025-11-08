@@ -1,4 +1,4 @@
-﻿using PdfInspector.Domain;
+﻿using PdfInspector.Domain.Model;
 using PdfiumViewer;
 using System.Diagnostics;
 
