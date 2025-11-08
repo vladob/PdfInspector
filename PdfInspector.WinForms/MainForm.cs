@@ -3,9 +3,8 @@ using PdfInspector.Domain;
 using PdfInspector.Domain.Analysis;
 using PdfInspector.Domain.Model;
 using PdfiumViewer;
-
 using System.Data;
-
+using System.Windows.Forms;
 using PdfDocument = PdfiumViewer.PdfDocument;
 
 namespace PdfInspector.WinForms
@@ -489,7 +488,6 @@ namespace PdfInspector.WinForms
             foreach (TreeNode n in tv.Nodes) Walk(n);
         }
 
-        // Find a node by a predicate (by Id, etc.)
         private static TreeNode? FindNode(System.Windows.Forms.TreeView tv, Func<TreeNode, bool> match)
         {
             TreeNode? found = null;
@@ -556,59 +554,41 @@ namespace PdfInspector.WinForms
             }
         }
 
-        private void CmdPreloadFromPdf_Click(object sender, EventArgs e)
+        private void ToolsMenu_Click(object sender, EventArgs e)
         {
+            string message = string.Empty;
+
             if (doc != null)
             {
-                var spans = _extractor.GetTextSpans(currentPdfPath, renderer.Page + 1);
-                //var shapes = PathCaptureProcessor.CaptureAll(currentPdfPath, renderer.Page + 1);
+                var finder = new ItemsCollector(template, renderer.Page + 1);
 
-                var textLoader = new LoadTexts(template, renderer.Page + 1);
-                var textItems = textLoader.GetTexts((List<TextSpan>)spans);
-
+                if (sender == miPreloadTextsFromPdf)
+                {
+                    var spans = _extractor.GetTextSpans(currentPdfPath, renderer.Page + 1);
+                    message = finder.GetTexts((List<TextSpan>)spans);
+                }
+                else if (sender == miPreloadShapesFromPdf)
+                {
+                    var shapes = PathCaptureProcessor.CaptureAll(currentPdfPath, renderer.Page + 1);
+                    message = finder.GetShapes(shapes);
+                }
+                else if (sender == miMergeCollinearLines)
+                {
+                    message = finder.ConsolidateLines();
+                }
+                else if (sender == miCloseAreaDetector)
+                {
+                    message = finder.FindRectangles();
+                }
                 RebuildOutlineTree(null, true);
                 overlay.Invalidate();
             }
-        }
-
-        private void MenuItemPreloadShapesFromPdf_Click(object sender, EventArgs e)
-        {
-            if (doc != null)
+            else
             {
-                var shapes = PathCaptureProcessor.CaptureAll(currentPdfPath, renderer.Page + 1);
-
-                var lineConsolidator = new LoadShapes(template, renderer.Page + 1);
-                var merged = lineConsolidator.GetShapes(shapes);
-
-                RebuildOutlineTree(null, true);
-                overlay.Invalidate();
+                message = "No PDF document is loaded.";
             }
-        }
 
-        private void MergeCollinearLines_Click(object sender, EventArgs e)
-        {
-            if (doc != null)
-            {
-                var lineConsolidator = new LineConsolidator(template, renderer.Page + 1);
-                var merged = lineConsolidator.ConsolidateLines();
-
-                RebuildOutlineTree(null, true);
-                overlay.Invalidate();
-            }
-        }
-
-        private void CloseAreaDetector_Click(object sender, EventArgs e)
-        {
-            if (doc != null)
-            {
-                var finder = new RectangleFinder(template, renderer.Page + 1);
-                string message = finder.Start();
-
-                RebuildOutlineTree(null, true);
-                overlay.Invalidate();
-
-                UiHelpers.ShowMessageBoxCentered(this, message, "PdfInspector");
-            }
+            UiHelpers.ShowMessageBoxCentered(this, message, "PdfInspector");
         }
     }
 }

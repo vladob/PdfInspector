@@ -1,10 +1,5 @@
-﻿using System;
-using System.Collections.Generic;
-using System.ComponentModel;
-using System.Linq;
-using System.Text;
+﻿using System.ComponentModel;
 using System.Text.Json.Serialization;
-using System.Threading.Tasks;
 
 namespace PdfInspector.Domain.Model
 {
@@ -212,5 +207,19 @@ namespace PdfInspector.Domain.Model
         [Category("Anchors"), DisplayName("Below of"),
          TypeConverter(typeof(AnchorConverter))]
         public string? AnchorBelowOfId { get; set; }
+    }
+
+    public class NormalizedVLine(string id, double left, double right, double bottom, double top)
+    {
+        public string OriginalId { get; } = id;         //public double X { get; }
+        public double Left { get; } = left; public double Right { get; } = right; public double Bottom { get; } = bottom; public double Top { get; } = top;
+        public bool Used { get; set; } = false;
+    }
+
+    public class NormalizedHLine(string id, double top, double bottom, double left, double right)
+    {
+        public string OriginalId { get; } = id;         //public double Y { get; }
+        public double Top { get; } = top; public double Bottom { get; } = bottom; public double Left { get; } = left; public double Right { get; } = right;
+        public bool Used { get; set; } = false;
     }
 }

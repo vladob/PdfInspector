@@ -3,7 +3,6 @@ using iText.Kernel.Pdf.Canvas.Parser;
 using iText.Kernel.Pdf.Canvas.Parser.Data;
 using iText.Kernel.Pdf.Canvas.Parser.Listener;
 using PdfInspector.Core.Parsing;
-using PdfInspector.Domain;
 using PdfInspector.Domain.Model;
 
 namespace PdfInspector.Core.Extraction
@@ -18,7 +17,7 @@ namespace PdfInspector.Core.Extraction
         /// Capture vector paths (stroke/fill) with PathCaptureListener.
         /// Coordinates are in PDF points, page space.
         /// </summary>
-        public static List<PathShape> GetPaths(string pdfPath, int? page = null)
+        public static List<PathShape> NotUsed_GetPaths(string pdfPath, int? page = null)
         {
             var shapes = new List<PathShape>();
 
@@ -59,8 +58,6 @@ namespace PdfInspector.Core.Extraction
             return shapes;
         }
         
-
-
         public IReadOnlyList<TextSpan> GetTextSpans(string pdfPath, int? page = null)
         {
             var result = new List<TextSpan>();

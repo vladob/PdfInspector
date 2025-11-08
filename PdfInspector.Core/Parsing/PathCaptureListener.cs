@@ -23,25 +23,6 @@ namespace PdfInspector.Core.Parsing
         private int subpathOrder = 0; // debugging only
         private int segmentOrder = 0; // debugging only
 
-/*
-        public record DebugShapePathElement( // debugging only
-            int Path,
-            string Operation,
-            float LineWidth,
-            float StrokeAlpha,
-            float FillAlpha,
-            object StrokeColor,
-            object FillColor,
-            bool CtmValid,
-            int Segment,
-            int Subpath,
-            int Point,
-            float X,
-            float Y
-        );
-*/
-        //public List<DebugShapePathElement> DebugShapePaths { get; } = new();
-
         /// <summary>Shapes from the current page only. Call BeginPage before processing each page, then read Shapes and clear if needed.</summary>
         public IReadOnlyList<PathShape> Shapes => _currentPageShapes;
 
@@ -231,15 +212,6 @@ namespace PdfInspector.Core.Parsing
             }
 
             return all;
-        }
-
-        /// <summary>
-        /// (Optional) stub for rectangle detection; fill later as needed.
-        /// </summary>
-        public static List<DetectedRect> DetectRectangles(IEnumerable<PathShape> shapes, float epsilon = 0.75f, float minWidth = 0.25f)
-        {
-            // TODO: implement H/V snapping + merging + 4-corner cycles.
-            return new List<DetectedRect>();
         }
     }
 }

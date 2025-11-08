@@ -36,6 +36,7 @@ namespace PdfInspector.Domain
                 };
                 items.Add(section); // <-- add to the page list
             }
+            Clear(template, pageNumber, kind);
             return section;
         }
 

@@ -15,7 +15,7 @@ namespace PdfInspector.Core.Analysis
         public (PointF A, PointF B)? Endpoints { get; init; }
     }
 
-    public static class PathShapeAnalyzer
+    public static class NotUsedPathShapeAnalyzer
     {
         // Tunables
         private const float OrthoTol = 0.75f;     // max deviation from H/V (points)

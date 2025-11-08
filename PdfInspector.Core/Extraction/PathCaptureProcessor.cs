@@ -9,24 +9,7 @@ namespace PdfInspector.Core.Extraction
 {
 
     using RectF = System.Drawing.RectangleF;
-/*
-    public enum ShapeKind
-    {
-        LineH,
-        LineV,
-        Rectangle,
-        Polyline
-    }
 
-    public record CapturedShape(
-        int Page,
-        ShapeKind Kind,
-        RectF Bounds,
-        bool? Visible,
-        float LineWidth,
-        List<PathSegment> Segments
-    );
-*/
     public static class PathCaptureProcessor
     {
 
@@ -74,59 +57,6 @@ namespace PdfInspector.Core.Extraction
 
             return filtered;
             //return shapes;
-        }
-
-        private static IEnumerable<CapturedShape> ClassifySegmentsOld(PathShape s, int page)
-        {
-            // Example: detect thin rectangles as lines
-            foreach (var seg in s.Segments)
-            {
-                if (seg.Op == PathOperation.Rect)
-                {
-                    float w = F(seg.W), h = F(seg.H);
-                    float thin = Math.Min(w, h), longSide = Math.Max(w, h);
-                    if (thin <= 2 && longSide > 6)
-                    {
-                        if (w > h)
-                            yield return new CapturedShape(page, ShapeKind.LineH,
-                                new RectangleF(F(seg.X), F(seg.Y + h / 2), w, F(seg.LineWidth)),
-                                Visible(seg), F(seg.LineWidth), new() { seg });
-                        else
-                            yield return new CapturedShape(page, ShapeKind.LineV,
-                                new RectangleF(F(seg.X + w / 2), F(seg.Y), F(seg.LineWidth), h),
-                                Visible(seg), F(seg.LineWidth), new() { seg });
-                    }
-                    else
-                    {
-                        yield return new CapturedShape(
-                            page, 
-                            ShapeKind.Rectangle,
-                            new RectangleF(
-                                F(seg.X), F(seg.Y), w, h
-                            ),
-                            Visible(seg),
-                            F(seg.LineWidth), 
-                            new() { seg }
-                        );
-                    }
-                }
-                else if (seg.Op == PathOperation.LineTo)
-                {
-                    yield return new CapturedShape(
-                        page, 
-                        IsHorizontal(seg) ? ShapeKind.LineH : ShapeKind.LineV,
-                        new RectF(
-                            Math.Min(F(seg.X1), F(seg.X2)), 
-                            Math.Min(F(seg.Y1), F(seg.Y2)),
-                            Math.Abs(F(seg.X2) - F(seg.X1)), 
-                            Math.Abs(F(seg.Y2) - F(seg.Y1))
-                        ),
-                        Visible(seg), 
-                        F(seg.LineWidth), 
-                        new() { seg }
-                    );
-                }
-            }
         }
 
         private static IEnumerable<CapturedShape> ClassifySegments(PathShape s, int page)
@@ -208,10 +138,7 @@ namespace PdfInspector.Core.Extraction
             bool visible = (stroke && lw > 0f) || fill;
             return (visible, lw);
         }
-
-        private static bool IsHorizontal(PathSegment s) => Math.Abs(F(s.Y1 - s.Y2)) <= 0.75f;
-        private static bool Visible(PathSegment s) => (B(s.Stroke) && s.LineWidth > 0) || B(s.Fill);
-        
+      
     }
 
 }
