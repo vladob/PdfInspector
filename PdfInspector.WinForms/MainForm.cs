@@ -754,32 +754,6 @@ namespace PdfInspector.WinForms
                 i.Retrieval == RetrievalKind.LineH ||
                 i.Retrieval == RetrievalKind.LineV);
 
-            /*
-                        PdfInspector.Domain.Analysis.RectangleFinder rf = new PdfInspector.Domain.Analysis.RectangleFinder();
-
-                        var closed = rf.FindRectangles(merged);
-
-                        // 2. Merge them into composite rectangles
-                        List<RectEntity> mergedrectangles = rf.MergeRectangles(closed);
-
-                        // create or reuse system section
-                        var sysAreas = SystemSectionManager.GetOrCreate(template, page, RetrievalKind.ClosedArea, doc.PageSizes[page - 1]);
-                        SystemSectionManager.Clear(template, page, RetrievalKind.ClosedArea);
-
-                        // add closed areas
-                        foreach (var item in closed)
-                        {
-                            item.ParentId = sysAreas.Id;
-                            pageItems.Add(item);
-                        }
-
-                        foreach (var item in mergedrectangles)
-                        {
-                            item.ParentId = sysAreas.Id;
-                            pageItems.Add(item);
-                        }
-            */
-
             overlay.SetTemplate(template);
             RebuildChildrenList();
             RebuildOutlineTree(selectId: null, ensureVisible: true);
