@@ -1,9 +1,22 @@
-﻿using iText.Kernel.Pdf;
+﻿using iText.Commons.Datastructures;
+using iText.Forms;
+using iText.Kernel.Pdf;
 using iText.Kernel.Pdf.Canvas.Parser;
 using iText.Kernel.Pdf.Canvas.Parser.Data;
 using iText.Kernel.Pdf.Canvas.Parser.Listener;
+using iText.Kernel.Pdf.Xobject;
 using PdfInspector.Core.Parsing;
 using PdfInspector.Domain.Model;
+using System.Data.SqlTypes;
+using System.Drawing;
+//using ZXing.Windows.Compatibility;
+using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
+using System.Runtime.Serialization.Formatters;
+using System.Text;
+using System.Xml.Linq;
+using ZXing;
+using ZXing.Windows.Compatibility;
 
 namespace PdfInspector.Core.Extraction
 {
@@ -13,6 +26,7 @@ namespace PdfInspector.Core.Extraction
     /// </summary>
     public sealed class IText7Extractor : IPdfGeometryExtractor
     {
+        /*
         /// <summary>
         /// Capture vector paths (stroke/fill) with PathCaptureListener.
         /// Coordinates are in PDF points, page space.
@@ -57,13 +71,44 @@ namespace PdfInspector.Core.Extraction
 
             return shapes;
         }
-        
+*/        
         public IReadOnlyList<TextSpan> GetTextSpans(string pdfPath, int? page = null)
         {
             var result = new List<TextSpan>();
 
+            //var props = new ReaderProperties().SetPassword(Encoding.UTF8.GetBytes("password"));
+            //using var pdf = new PdfDocument(new PdfReader(pdfPath, props));
+
             using var pdf = new PdfDocument(new PdfReader(pdfPath));
             var processor = new PdfCanvasProcessor(new TextListener(result));
+            PdfCatalog catalog = pdf.GetCatalog();
+            var pdfdInfo = pdf.GetDocumentInfo();
+            var x  = pdf.GetFingerPrint();
+            var y = pdf.GetNumberOfPdfObjects();
+            var z = catalog.GetPdfObject().GetIndirectReference();
+            var w = pdf.GetOutlines(false);
+            var v = pdf.GetStructTreeRoot();
+            //var u = pdf.GetTagStructureContext();
+            var metadata = pdf.GetXmpMetadata();
+
+            Dictionary<int, string> pdfObjects = new Dictionary<int, string>();
+
+            for(int i = 1; i <= pdf.GetNumberOfPdfObjects(); i++)
+            {
+                var obj = pdf.GetPdfObject(i);
+                if (obj != null)
+                {
+                    pdfObjects[i] = obj.ToString();
+                }
+            }
+
+            var isdocstreem = GetEmbeddedIsdoc(pdfPath);
+
+            // var qrdata1 = GetQrCodeData(pdf, 49); //, "F:\\Projects\\DecodePdf\\");
+            var qrdata2 = GetQrCodeData(pdf, 50); //, "F:\\Projects\\DecodePdf\\");
+
+            var acroFormData = GetAcroForm(pdf);
+
 
             if (page is int one)
             {
@@ -74,7 +119,6 @@ namespace PdfInspector.Core.Extraction
                 for (int p = 1; p <= pdf.GetNumberOfPages(); p++)
                     processor.ProcessPageContent(pdf.GetPage(p));
             }
-
             return result;
         }
 
@@ -89,6 +133,131 @@ namespace PdfInspector.Core.Extraction
             //     .ToList();
 
             return new List<VectorRect>(); // placeholder until detection is implemented
+        }
+
+        public byte[] GetEmbeddedIsdoc(string pdfPath)
+        {
+            using var pdf = new PdfDocument(new PdfReader(pdfPath));
+
+            var tree = pdf.GetCatalog().GetNameTree(PdfName.EmbeddedFiles);
+            var entries = tree?.GetNames();
+            if (entries == null || entries.Count == 0)
+                return null;
+
+            foreach (var kv in entries)
+            {
+                // kv is KeyValuePair<PdfString, PdfObject>
+                PdfObject val = kv.Value;
+
+                // Resolve to a FileSpec dictionary (can be direct or indirect)
+                PdfDictionary? fs = val as PdfDictionary
+                                    ?? (val is PdfIndirectReference ir ? ir.GetRefersTo() as PdfDictionary : null);
+                if (fs == null) continue;
+
+                // File name (UF preferred, else F)
+                string fileName = fs.GetAsString(PdfName.UF)?.ToString()
+                               ?? fs.GetAsString(PdfName.F)?.ToString()
+                               ?? string.Empty;
+
+                // Embedded file stream (EF/F or EF/UF)
+                var ef = fs.GetAsDictionary(PdfName.EF);
+                var stream = ef?.GetAsStream(PdfName.F) ?? ef?.GetAsStream(PdfName.UF);
+                byte[]? bytes = stream?.GetBytes();
+
+                // MIME (Subtype) if present on the stream
+                string mime = stream?.GetAsName(PdfName.Subtype)?.ToString() ?? string.Empty;
+
+                // Accept ISDOC/XML
+                if ((bytes?.Length ?? 0) > 0 &&
+                    (fileName.EndsWith(".isdoc", StringComparison.OrdinalIgnoreCase)
+                     || fileName.EndsWith(".xml", StringComparison.OrdinalIgnoreCase)
+                     || mime.Contains("xml", StringComparison.OrdinalIgnoreCase)))
+                {
+                    string xmlText = DetectAndDecode(bytes);
+                    var xdoc = XDocument.Parse(xmlText, LoadOptions.PreserveWhitespace);
+                    return bytes!;
+                }
+            }
+            return null;
+        }
+
+        public string GetQrCodeData(PdfDocument pdfDoc, int objectId) //, string debugPath)
+        {
+            PdfStream imageStream = pdfDoc.GetPdfObject(objectId) as PdfStream;
+            if (imageStream != null)
+            {
+                var image = new PdfImageXObject(imageStream);
+                try
+                {
+                    using (var stream = new MemoryStream(image.GetImageBytes()))
+                    {
+                        using (var bitmap = new Bitmap(stream)) // CloneTo32bppArgb(originalBitmap))
+                        {
+                            var barcodeReader = new BarcodeReader();
+                            barcodeReader.Options.TryInverted = true;
+
+                            var result = barcodeReader.Decode(bitmap);
+
+                            if (result != null)
+                            {
+                                return result.Text; // Return the data
+                            }
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    // Handle cases where GetImageBytes() fails or Bitmap can't be created
+                    Console.WriteLine($"Error processing image object {objectId}: {ex.Message}");
+                }
+            }
+            return string.Empty;
+        }
+
+        private Bitmap CloneTo32bppArgb(Bitmap bmpIn)
+        {
+            // Create a new bitmap with the good, standard format
+            Bitmap bmpOut = new Bitmap(bmpIn.Width, bmpIn.Height, PixelFormat.Format32bppArgb);
+
+            // Draw the problematic bitmap onto the new one
+            using (Graphics g = Graphics.FromImage(bmpOut))
+            {
+                g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                g.CompositingQuality = CompositingQuality.HighQuality;
+
+                g.DrawImage(bmpIn, 0, 0, bmpIn.Width, bmpIn.Height);
+            }
+            return bmpOut;
+        }
+
+        private static string DetectAndDecode(byte[] bytes)
+        {
+            if (bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF)
+                return Encoding.UTF8.GetString(bytes);
+
+            try { return Encoding.UTF8.GetString(bytes); }
+            catch { return Encoding.GetEncoding(1250).GetString(bytes); }
+        }
+
+        public string GetAcroForm(PdfDocument pdfDoc)
+        {
+            var form = PdfAcroForm.GetAcroForm(pdfDoc, false);
+            if (form != null)
+            {
+                var fields = form.GetAllFormFields();
+
+                // You can get data by field name
+                // string invoiceNumber = fields.GetValue("InvoiceNumberField");
+
+                // Or loop through all fields
+                foreach (var field in fields.Values)
+                {
+                    string fieldName = field.GetFieldName().ToString();
+                    string fieldValue = field.GetValueAsString();
+                }
+            }
+            return string.Empty;
         }
 
         // ---------------- internal listener for text ----------------

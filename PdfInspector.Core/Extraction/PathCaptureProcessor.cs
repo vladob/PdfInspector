@@ -19,8 +19,21 @@ namespace PdfInspector.Core.Extraction
         public static List<CapturedShape> CaptureAll(string pdfPath, int page)
         {
             using var reader = new PdfReader(pdfPath);
-            using var doc = new PdfDocument(reader);
-            var listener = new PathCaptureListener();
+
+
+            //using var doc = new PdfDocument(reader);
+
+            string ? password = null; // TODO: support password input
+
+            byte[]? passwordBytes = null;
+            if (!string.IsNullOrEmpty(password))
+            {
+                passwordBytes = System.Text.Encoding.ASCII.GetBytes(password);
+            }
+            PdfReader pdfReader = new(pdfPath, new ReaderProperties().SetPassword(passwordBytes));
+            PdfDocument doc = new(pdfReader);
+
+                var listener = new PathCaptureListener();
             var proc = new PdfCanvasProcessor(listener);
             var pageSize = doc.GetPage(page).GetPageSize();
             listener.BeginPage(page);

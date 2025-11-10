@@ -70,6 +70,8 @@ namespace PdfInspector.WinForms
             treeOutline = new TreeView();
             tabChildren = new TabPage();
             lstChildren = new ListBox();
+            toolStripSeparator4 = new ToolStripSeparator();
+            miPreloadAll = new ToolStripMenuItem();
             Menu.SuspendLayout();
             Toolbar.SuspendLayout();
             ((System.ComponentModel.ISupportInitialize)numericZoomPct).BeginInit();
@@ -143,7 +145,7 @@ namespace PdfInspector.WinForms
             // 
             // toolsToolStripMenuItem
             // 
-            toolsToolStripMenuItem.DropDownItems.AddRange(new ToolStripItem[] { miPreloadTextsFromPdf, miPreloadShapesFromPdf, toolStripSeparator3, miMergeCollinearLines, miCloseAreaDetector });
+            toolsToolStripMenuItem.DropDownItems.AddRange(new ToolStripItem[] { miPreloadTextsFromPdf, miPreloadShapesFromPdf, toolStripSeparator3, miMergeCollinearLines, miCloseAreaDetector, toolStripSeparator4, miPreloadAll });
             toolsToolStripMenuItem.Name = "toolsToolStripMenuItem";
             toolsToolStripMenuItem.Size = new Size(46, 20);
             toolsToolStripMenuItem.Text = "Tools";
@@ -491,6 +493,18 @@ namespace PdfInspector.WinForms
             lstChildren.TabIndex = 0;
             lstChildren.SelectedIndexChanged += OnChildren_SelectedIndexChanged;
             // 
+            // toolStripSeparator4
+            // 
+            toolStripSeparator4.Name = "toolStripSeparator4";
+            toolStripSeparator4.Size = new Size(212, 6);
+            // 
+            // miPreloadAll
+            // 
+            miPreloadAll.Name = "miPreloadAll";
+            miPreloadAll.Size = new Size(215, 22);
+            miPreloadAll.Text = "Preload all";
+            miPreloadAll.Click += ToolsMenu_Click;
+            // 
             // MainForm
             // 
             AutoScaleDimensions = new SizeF(7F, 15F);
@@ -562,5 +576,7 @@ namespace PdfInspector.WinForms
         private ToolStripSeparator toolStripSeparator3;
         private ToolStripMenuItem miMergeCollinearLines;
         private ToolStripMenuItem miCloseAreaDetector;
+        private ToolStripSeparator toolStripSeparator4;
+        private ToolStripMenuItem miPreloadAll;
     }
 }

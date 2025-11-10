@@ -17,11 +17,14 @@ namespace PdfInspector.Core.Parsing
     /// </summary>
     public class PathCaptureListener : IEventListener
     {
+        private const float SMALL_SHAPE_MAX_SIZE = 20.0f;
+        private const int COMPLEX_SHAPE_MIN_SEGMENTS = 6;
+
         private readonly List<PathShape> _currentPageShapes = new();
         private int _pageIndex;
-        private int pathOrder = 0; // debugging only
-        private int subpathOrder = 0; // debugging only
-        private int segmentOrder = 0; // debugging only
+        //private int pathOrder = 0; // debugging only
+        //private int subpathOrder = 0; // debugging only
+        //private int segmentOrder = 0; // debugging only
 
         /// <summary>Shapes from the current page only. Call BeginPage before processing each page, then read Shapes and clear if needed.</summary>
         public IReadOnlyList<PathShape> Shapes => _currentPageShapes;
@@ -48,8 +51,8 @@ namespace PdfInspector.Core.Parsing
             var path = info.GetPath();
             if (path == null) return;
 
-            pathOrder++; // debugging only
-            subpathOrder = 0; // debugging only
+            //pathOrder++; // debugging only
+            //subpathOrder = 0; // debugging only
             var subpaths = path.GetSubpaths();
 
 
@@ -85,12 +88,20 @@ namespace PdfInspector.Core.Parsing
             {
                 var segs = subpath.GetSegments();
 
-                segmentOrder = 0; // debugging only
-                subpathOrder++; // debugging only
-                Debug.WriteLine("Path: {0}, subpath:{1}, segments:{2}, isclosed:{3}", pathOrder, subpathOrder, segs.Count, subpath.IsClosed());
+                //segmentOrder = 0; // debugging only
+                //subpathOrder++; // debugging only
+                //Debug.WriteLine("Path: {0}, subpath:{1}, segments:{2}, isclosed:{3}", pathOrder, subpathOrder, segs.Count, subpath.IsClosed());
 
                 if (segs == null || segs.Count == 0) continue;
 
+/*                
+                Rectangle rect = subpath.GetBoun;
+
+                // --- START: YOUR NEW OPTIMIZATION FILTER ---
+                float width = (float)rect.GetWidth();
+                float height = (float)rect.GetHeight();
+                int segmentCount = subpath.GetSegments().Count;
+*/
                 // Start with a MoveTo at the first base point (if present)
                 var firstPts = segs[0].GetBasePoints();
                 if (firstPts != null && firstPts.Count > 0)
@@ -105,7 +116,7 @@ namespace PdfInspector.Core.Parsing
                 {
                     var pts = seg.GetBasePoints() ?? Array.Empty<Point>().ToList();
 
-                    segmentOrder++; // debugging only
+                    //segmentOrder++; // debugging only
 
                     int pointOrder=0;
                     foreach (var point in pts)
@@ -146,7 +157,7 @@ namespace PdfInspector.Core.Parsing
                         var p2 = TransformPoint(pts[1], info.GetCtm());
                         segments.Add(new PathSegment(PathOperation.LineTo, p2.Get(0), p2.Get(1)));
                     }
-                    else if (pts.Count >= 3)
+                    else if (pts.Count >= 3 && pts.Count <= COMPLEX_SHAPE_MIN_SEGMENTS)
                     {
                         // true cubic (or higher) curve → only case we mark as CurveTo
                         var p1 = TransformPoint(pts[0], info.GetCtm());

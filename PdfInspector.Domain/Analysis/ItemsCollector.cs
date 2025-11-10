@@ -59,6 +59,14 @@ namespace PdfInspector.Domain.Analysis
         {
             var pageItems = template.ForPage(pageNumber);
 
+            var LineHcount = shapes.Count(s => s.Kind == ShapeKind.LineH);
+            var LineVcount = shapes.Count(s => s.Kind == ShapeKind.LineV);
+            var RectCount = shapes.Count(s => s.Kind == ShapeKind.Rectangle);
+            string sectionId = string.Empty;
+            string shapeName = string.Empty;
+            RetrievalKind retrievalKind = RetrievalKind.None;
+            RectType rectType = RectType.Rectangle;
+
             // Create/reuse the three system sections
             var sysH = SystemSectionManager.GetOrCreate(template, pageNumber, RetrievalKind.LineH, template.GetPage(pageNumber).Size);
             var sysV = SystemSectionManager.GetOrCreate(template, pageNumber, RetrievalKind.LineV, template.GetPage(pageNumber).Size);
@@ -67,35 +75,42 @@ namespace PdfInspector.Domain.Analysis
             // Add entities under the appropriate section
             foreach (var sh in shapes)
             {
-                var section = sh.Kind switch
+                switch (sh.Kind)
                 {
-                    ShapeKind.LineH => sysH,
-                    ShapeKind.LineV => sysV,
-                    _ => sysR
-                };
-
+                    case ShapeKind.LineH:
+                        sectionId = sysH.Id;
+                        shapeName = "HLine"+ LineHcount.ToString("000");
+                        retrievalKind = RetrievalKind.LineH;
+                        rectType = RectType.HorizontalLine;
+                        LineHcount++;
+                        break;
+                    case ShapeKind.LineV:
+                        sectionId = sysV.Id;
+                        shapeName = "VLine"+ LineVcount.ToString("000");
+                        retrievalKind = RetrievalKind.LineV;
+                        rectType = RectType.VerticalLine;
+                        LineVcount++;
+                        break;
+                    case ShapeKind.Rectangle:
+                        sectionId = sysR.Id;
+                        shapeName = "Rectangle"+ RectCount.ToString("000");
+                        retrievalKind = RetrievalKind.Rectangle;
+                        rectType = RectType.Rectangle;
+                        RectCount++;
+                        break;
+                    default:
+                        continue;
+                }
                 var item = new RectEntity
                 {
                     Left = sh.Bounds.Left,
                     Right = sh.Bounds.Right,
-                    //                    Bottom = sh.Bounds.Bottom,
-                    //                    Top = sh.Bounds.Top,
                     Bottom = sh.Bounds.Top,
                     Top = sh.Bounds.Bottom,
-                    Type = sh.Kind switch
-                    {
-                        ShapeKind.LineH => RectType.HorizontalLine,
-                        ShapeKind.LineV => RectType.VerticalLine,
-                        _ => RectType.Rectangle
-                    },
-                    Name = sh.Kind.ToString(),
-                    ParentId = section.Id,
-                    Retrieval = sh.Kind switch
-                    {
-                        ShapeKind.LineH => RetrievalKind.LineH,
-                        ShapeKind.LineV => RetrievalKind.LineV,
-                        _ => RetrievalKind.Rectangle
-                    },
+                    Type = rectType,
+                    Name = shapeName,
+                    ParentId = sectionId,
+                    Retrieval = retrievalKind,
                     Props = new RectProps(),
                     PageNumber = pageNumber
                 };

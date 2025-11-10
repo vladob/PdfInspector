@@ -7,6 +7,8 @@
     </PropertyGroup>
     <ItemGroup>
 	    <PackageReference Include="itext7" Version="8.0.4" />
+	    <PackageReference Include="System.Drawing.Common" Version="9.0.10" />
+	    <PackageReference Include="ZXing.Net.Bindings.Windows.Compatibility" Version="0.16.14" />
     </ItemGroup>
     <ItemGroup>
       <ProjectReference Include="..\PdfInspector.Domain\PdfInspector.Domain.csproj" />
