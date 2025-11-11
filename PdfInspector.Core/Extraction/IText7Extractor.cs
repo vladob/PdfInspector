@@ -104,8 +104,9 @@ namespace PdfInspector.Core.Extraction
 
             var isdocstreem = GetEmbeddedIsdoc(pdfPath);
 
+            int index = 109;
             // var qrdata1 = GetQrCodeData(pdf, 49); //, "F:\\Projects\\DecodePdf\\");
-            var qrdata2 = GetQrCodeData(pdf, 50); //, "F:\\Projects\\DecodePdf\\");
+            var qrdata2 = GetQrCodeData(pdf, index); //, "F:\\Projects\\DecodePdf\\");
 
             var acroFormData = GetAcroForm(pdf);
 
@@ -200,7 +201,13 @@ namespace PdfInspector.Core.Extraction
 
                             if (result != null)
                             {
+                                PayBySquareDecoder decoder = new PayBySquareDecoder();
+                                var qrCodeData = decoder.Decode(result.Text);
+                                // Do something with the decoded QR code data
+
                                 return result.Text; // Return the data
+
+
                             }
                         }
                     }

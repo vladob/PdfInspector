@@ -222,4 +222,25 @@ namespace PdfInspector.Domain.Model
         public double Top { get; } = top; public double Bottom { get; } = bottom; public double Left { get; } = left; public double Right { get; } = right;
         public bool Used { get; set; } = false;
     }
+
+    /// <summary>
+    /// Holds the decoded data from a PAY by Square QR code.
+    /// </summary>
+    public record PayBySquareData
+    {
+        public string? InvoiceID { get; init; }
+        public string? NumberOfPayments { get; init; }
+        public string? PaymentType { get; init; }
+        public string? Amount { get; init; }
+        public string? CurrencyCode { get; init; }
+        public string? DueDate { get; init; }
+        public string? VariableSymbol { get; init; }
+        public string? ConstantSymbol { get; init; }
+        public string? SpecificSymbol { get; init; }
+        public string? PaymentNote { get; init; }
+        public string? NumberOfAccounts { get; init; }
+        public string? IBAN { get; init; }
+        public string? BIC { get; init; }
+    }
+
 }
