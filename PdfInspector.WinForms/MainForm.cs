@@ -594,7 +594,7 @@ namespace PdfInspector.WinForms
                     message += $"Execution time {elapsedMs} ms";
 
                 }
-                    RebuildOutlineTree(null, true);
+                RebuildOutlineTree(null, true);
                 overlay.Invalidate();
             }
             else
@@ -603,6 +603,16 @@ namespace PdfInspector.WinForms
             }
 
             UiHelpers.ShowMessageBoxCentered(this, message, "PdfInspector");
+        }
+
+        private void miDecodeQRFromFile_Click(object sender, EventArgs e)
+        {
+            using var ofd = new OpenFileDialog { Filter = "All files|*.*" };
+            if (ofd.ShowDialog() != DialogResult.OK) return;
+
+            Bitmap i = (Bitmap)Image.FromFile(ofd.FileName);
+
+            string decoded = text7Extractor.GetQrCodeData(i);
         }
     }
 }

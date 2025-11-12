@@ -9,14 +9,17 @@ using PdfInspector.Core.Parsing;
 using PdfInspector.Domain.Model;
 using System.Data.SqlTypes;
 using System.Drawing;
-//using ZXing.Windows.Compatibility;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
+using System.Runtime.InteropServices;
 using System.Runtime.Serialization.Formatters;
 using System.Text;
 using System.Xml.Linq;
 using ZXing;
+using ZXing.Common;
+using ZXing.QrCode;
 using ZXing.Windows.Compatibility;
+
 
 namespace PdfInspector.Core.Extraction
 {
@@ -99,17 +102,19 @@ namespace PdfInspector.Core.Extraction
                 if (obj != null)
                 {
                     pdfObjects[i] = obj.ToString();
+                    if (obj.IsStream())
+                    {
+                        if (obj.ToString().Contains("/Subtype /Image"))
+                        {
+                            var qrdata2 = GetQrCodeData(obj as PdfStream);
+                        }
+                    }
                 }
             }
 
             var isdocstreem = GetEmbeddedIsdoc(pdfPath);
 
-            int index = 109;
-            // var qrdata1 = GetQrCodeData(pdf, 49); //, "F:\\Projects\\DecodePdf\\");
-            var qrdata2 = GetQrCodeData(pdf, index); //, "F:\\Projects\\DecodePdf\\");
-
             var acroFormData = GetAcroForm(pdf);
-
 
             if (page is int one)
             {
@@ -182,46 +187,87 @@ namespace PdfInspector.Core.Extraction
             return null;
         }
 
-        public string GetQrCodeData(PdfDocument pdfDoc, int objectId) //, string debugPath)
+        //        public string GetQrCodeData(PdfDocument pdfDoc, int objectId) //, string debugPath)
+        public string GetQrCodeData(PdfStream imageStream)
         {
-            PdfStream imageStream = pdfDoc.GetPdfObject(objectId) as PdfStream;
+            string result = string.Empty;
             if (imageStream != null)
             {
                 var image = new PdfImageXObject(imageStream);
-                try
+                using (var stream = new MemoryStream(image.GetImageBytes()))
                 {
-                    using (var stream = new MemoryStream(image.GetImageBytes()))
+                    using (Bitmap bitmap = (Bitmap)new Bitmap(stream))
                     {
-                        using (var bitmap = new Bitmap(stream)) // CloneTo32bppArgb(originalBitmap))
-                        {
-                            var barcodeReader = new BarcodeReader();
-                            barcodeReader.Options.TryInverted = true;
-
-                            var result = barcodeReader.Decode(bitmap);
-
-                            if (result != null)
-                            {
-                                PayBySquareDecoder decoder = new PayBySquareDecoder();
-                                var qrCodeData = decoder.Decode(result.Text);
-                                // Do something with the decoded QR code data
-
-                                return result.Text; // Return the data
-
-
-                            }
-                        }
+                        result = GetQrCodeData(bitmap);
                     }
                 }
-                catch (Exception ex)
-                {
-                    // Handle cases where GetImageBytes() fails or Bitmap can't be created
-                    Console.WriteLine($"Error processing image object {objectId}: {ex.Message}");
-                }
             }
-            return string.Empty;
+            return result;
         }
 
-        private Bitmap CloneTo32bppArgb(Bitmap bmpIn)
+        public string GetQrCodeData(Bitmap image) //, string debugPath)
+        {
+            string resultText = string.Empty;
+            if (image != null)
+            {
+/*
+                //image.Save("f:\\Projects\\DecodePdf\\Debug\\Test_Original.png", ImageFormat.Png);
+
+                // --- SOLUTION: LAUNDER THE IMAGE WITH A NEW BORDER ---
+
+                // 1. Define a border size
+                int border = 20; // 20 pixels is usually more than enough
+
+                // 2. Create a new, larger bitmap, filled with white.
+                //    We also enforce the 32bppArgb format for maximum compatibility.
+                Bitmap borderedImage = new Bitmap(
+                    image.Width + border * 2,
+                    image.Height + border * 2,
+                    System.Drawing.Imaging.PixelFormat.Format32bppArgb
+                );
+
+                // 3. Draw the original image onto the center of the new white canvas
+                using (Graphics g = Graphics.FromImage(borderedImage))
+                {
+                    g.Clear(Color.White); // Fill with white
+                    g.DrawImage(image, new Rectangle(border, border, image.Width, image.Height));
+                }
+
+                // Save for debugging, you'll see the new border
+                //borderedImage.Save("f:\\Projects\\DecodePdf\\Debug\\Test_Bordered.png", ImageFormat.Png);
+*/
+
+                using (image)
+                {
+                    var barcodeReader = new BarcodeReader
+                    {
+                        AutoRotate = true,
+                        Options =
+                            {
+                                TryHarder = true,     // Spend more time on the image
+                                TryInverted = true,   // You already had this, it's good
+                                // Be specific, if you only want QR codes
+                                PossibleFormats = new[] { BarcodeFormat.QR_CODE }
+                            }
+                    };
+
+                    var result = barcodeReader.Decode(image);
+
+                    if (result != null)
+                    {
+                        PayBySquareDecoder decoder = new PayBySquareDecoder();
+                        var qrCodeData = decoder.Decode(result.Text);
+                        // Do something with the decoded QR code data
+
+                        resultText = result.Text; // Return the data
+                    }
+                }
+            }
+            return resultText;
+        }
+
+
+        private Bitmap CloneTo32bppArgbOld(Bitmap bmpIn)
         {
             // Create a new bitmap with the good, standard format
             Bitmap bmpOut = new Bitmap(bmpIn.Width, bmpIn.Height, PixelFormat.Format32bppArgb);

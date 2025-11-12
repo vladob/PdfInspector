@@ -45,6 +45,8 @@ namespace PdfInspector.WinForms
             toolStripSeparator3 = new ToolStripSeparator();
             miMergeCollinearLines = new ToolStripMenuItem();
             miCloseAreaDetector = new ToolStripMenuItem();
+            toolStripSeparator4 = new ToolStripSeparator();
+            miPreloadAll = new ToolStripMenuItem();
             Toolbar = new FlowLayoutPanel();
             lblMode = new Label();
             rbSections = new RadioButton();
@@ -70,8 +72,8 @@ namespace PdfInspector.WinForms
             treeOutline = new TreeView();
             tabChildren = new TabPage();
             lstChildren = new ListBox();
-            toolStripSeparator4 = new ToolStripSeparator();
-            miPreloadAll = new ToolStripMenuItem();
+            toolStripSeparator5 = new ToolStripSeparator();
+            miDecodeQRFromFile = new ToolStripMenuItem();
             Menu.SuspendLayout();
             Toolbar.SuspendLayout();
             ((System.ComponentModel.ISupportInitialize)numericZoomPct).BeginInit();
@@ -145,7 +147,7 @@ namespace PdfInspector.WinForms
             // 
             // toolsToolStripMenuItem
             // 
-            toolsToolStripMenuItem.DropDownItems.AddRange(new ToolStripItem[] { miPreloadTextsFromPdf, miPreloadShapesFromPdf, toolStripSeparator3, miMergeCollinearLines, miCloseAreaDetector, toolStripSeparator4, miPreloadAll });
+            toolsToolStripMenuItem.DropDownItems.AddRange(new ToolStripItem[] { miPreloadTextsFromPdf, miPreloadShapesFromPdf, toolStripSeparator3, miMergeCollinearLines, miCloseAreaDetector, toolStripSeparator4, miPreloadAll, toolStripSeparator5, miDecodeQRFromFile });
             toolsToolStripMenuItem.Name = "toolsToolStripMenuItem";
             toolsToolStripMenuItem.Size = new Size(46, 20);
             toolsToolStripMenuItem.Text = "Tools";
@@ -182,6 +184,18 @@ namespace PdfInspector.WinForms
             miCloseAreaDetector.Size = new Size(215, 22);
             miCloseAreaDetector.Text = "Close area detector";
             miCloseAreaDetector.Click += ToolsMenu_Click;
+            // 
+            // toolStripSeparator4
+            // 
+            toolStripSeparator4.Name = "toolStripSeparator4";
+            toolStripSeparator4.Size = new Size(212, 6);
+            // 
+            // miPreloadAll
+            // 
+            miPreloadAll.Name = "miPreloadAll";
+            miPreloadAll.Size = new Size(215, 22);
+            miPreloadAll.Text = "Preload all";
+            miPreloadAll.Click += ToolsMenu_Click;
             // 
             // Toolbar
             // 
@@ -493,17 +507,17 @@ namespace PdfInspector.WinForms
             lstChildren.TabIndex = 0;
             lstChildren.SelectedIndexChanged += OnChildren_SelectedIndexChanged;
             // 
-            // toolStripSeparator4
+            // toolStripSeparator5
             // 
-            toolStripSeparator4.Name = "toolStripSeparator4";
-            toolStripSeparator4.Size = new Size(212, 6);
+            toolStripSeparator5.Name = "toolStripSeparator5";
+            toolStripSeparator5.Size = new Size(212, 6);
             // 
-            // miPreloadAll
+            // miDecodeQRFromFile
             // 
-            miPreloadAll.Name = "miPreloadAll";
-            miPreloadAll.Size = new Size(215, 22);
-            miPreloadAll.Text = "Preload all";
-            miPreloadAll.Click += ToolsMenu_Click;
+            miDecodeQRFromFile.Name = "miDecodeQRFromFile";
+            miDecodeQRFromFile.Size = new Size(215, 22);
+            miDecodeQRFromFile.Text = "Decode QR from File";
+            miDecodeQRFromFile.Click += miDecodeQRFromFile_Click;
             // 
             // MainForm
             // 
@@ -578,5 +592,7 @@ namespace PdfInspector.WinForms
         private ToolStripMenuItem miCloseAreaDetector;
         private ToolStripSeparator toolStripSeparator4;
         private ToolStripMenuItem miPreloadAll;
+        private ToolStripSeparator toolStripSeparator5;
+        private ToolStripMenuItem miDecodeQRFromFile;
     }
 }
