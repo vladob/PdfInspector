@@ -3,6 +3,7 @@ using iText.Kernel.Pdf;
 using iText.Kernel.Pdf.Canvas.Parser;
 using PdfInspector.Core.Parsing;
 using PdfInspector.Domain.Model;
+using System.Diagnostics;
 using System.Drawing;
 
 namespace PdfInspector.Core.Extraction
@@ -33,7 +34,7 @@ namespace PdfInspector.Core.Extraction
             PdfReader pdfReader = new(pdfPath, new ReaderProperties().SetPassword(passwordBytes));
             PdfDocument doc = new(pdfReader);
 
-                var listener = new PathCaptureListener();
+            var listener = new PathCaptureListener();
             var proc = new PdfCanvasProcessor(listener);
             var pageSize = doc.GetPage(page).GetPageSize();
             listener.BeginPage(page);
@@ -109,25 +110,27 @@ namespace PdfInspector.Core.Extraction
             float width = right - left;
             float height = top - bottom;
 
-            // Round to integers
-            left = (float)Math.Floor(left);
-            right = (float)Math.Ceiling(right);
-            bottom = (float)Math.Floor(bottom);
-            top = (float)Math.Ceiling(top);
+            // Round to one decimal
+            left = (float)Math.Round(left,1);
+            right = (float)Math.Round(right,1);
+            bottom = (float)Math.Round(bottom, 1);
+            top = (float)Math.Round(top, 1);
+
+            // Decide shape kind
+            ShapeKind kind = ShapeKind.Undefined;
+            if (width > 5f && height > 5f) kind = ShapeKind.Rectangle;
+            else if (height > width) kind = ShapeKind.LineV;
+            else if (width > height) kind = ShapeKind.LineH;
 
             // Ensure valid geometry (min 1×1)
-            if (Math.Abs(width) < 1) right = left + 1;
-            if (Math.Abs(height) < 1) top = bottom + 1;
+            if (Math.Abs(width) < 1) 
+                right = left + 1;
+            if (Math.Abs(height) < 1) 
+                top = bottom + 1;
 
             // Recalculate after correction
             width = right - left;
             height = top - bottom;
-
-            // Decide shape kind
-            ShapeKind kind;
-            if (height < 5f) kind = ShapeKind.LineH;
-            else if (width < 5f) kind = ShapeKind.LineV;
-            else kind = ShapeKind.Rectangle;
 
             // Create CapturedShape
             var bounds = new RectF(left, bottom, width, height);
@@ -139,7 +142,6 @@ namespace PdfInspector.Core.Extraction
 
             var (visible, lw) = StyleInfo(s);
             yield return new CapturedShape(page, kind, bounds, visible, lw, s.Segments.ToList());
-
         }
 
         private static (bool Visible, float LineWidth) StyleInfo(PathShape s)
@@ -151,7 +153,5 @@ namespace PdfInspector.Core.Extraction
             bool visible = (stroke && lw > 0f) || fill;
             return (visible, lw);
         }
-      
     }
-
 }

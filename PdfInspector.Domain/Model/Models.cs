@@ -20,7 +20,8 @@ namespace PdfInspector.Domain.Model
         LineH,
         LineV,
         Rectangle,
-        Polyline
+        Polyline,
+        Undefined
     }
 
     public record CapturedShape(

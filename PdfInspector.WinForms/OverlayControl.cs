@@ -702,10 +702,10 @@ namespace PdfInspector.WinForms
 
         private static void RoundToInt(RectEntity r)
         {
-            r.Left = (float)Math.Round(r.Left);
-            r.Right = (float)Math.Round(r.Right);
-            r.Top = (float)Math.Round(r.Top);
-            r.Bottom = (float)Math.Round(r.Bottom);
+            r.Left = (float)Math.Round(r.Left, 1);
+            r.Right = (float)Math.Round(r.Right, 1);
+            r.Top = (float)Math.Round(r.Top, 1);
+            r.Bottom = (float)Math.Round(r.Bottom, 1);
             // if (r.Props.Baseline.HasValue) r.Props.Baseline = (float)Math.Round(r.Props.Baseline.Value);
         }
 
@@ -852,10 +852,10 @@ namespace PdfInspector.WinForms
             float ny1 = 1 - (r.Top / pageSize.Height);
             float ny2 = 1 - (r.Bottom / pageSize.Height);
 
-            int x1 = (int)Math.Round(pb.Left + nx1 * pb.Width);
-            int x2 = (int)Math.Round(pb.Left + nx2 * pb.Width);
-            int y1 = (int)Math.Round(pb.Top + ny1 * pb.Height);
-            int y2 = (int)Math.Round(pb.Top + ny2 * pb.Height);
+            int x1 = (int)Math.Round(pb.Left + nx1 * pb.Width,1);
+            int x2 = (int)Math.Round(pb.Left + nx2 * pb.Width,1);
+            int y1 = (int)Math.Round(pb.Top + ny1 * pb.Height,1);
+            int y2 = (int)Math.Round(pb.Top + ny2 * pb.Height,1);
 
             return Rectangle.FromLTRB(x1, y1, x2, y2);
         }

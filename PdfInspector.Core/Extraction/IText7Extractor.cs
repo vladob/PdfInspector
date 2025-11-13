@@ -244,9 +244,8 @@ namespace PdfInspector.Core.Extraction
                         AutoRotate = true,
                         Options =
                             {
-                                TryHarder = true,     // Spend more time on the image
-                                TryInverted = true,   // You already had this, it's good
-                                // Be specific, if you only want QR codes
+                                TryHarder = true,
+                                TryInverted = true,
                                 PossibleFormats = new[] { BarcodeFormat.QR_CODE }
                             }
                     };

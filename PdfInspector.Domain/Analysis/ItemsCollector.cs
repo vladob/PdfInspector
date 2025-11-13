@@ -5,9 +5,10 @@ namespace PdfInspector.Domain.Analysis
     public class ItemsCollector
     {
         public float JoinTolerance = 1.0f;
-        public float CollinearityTolerance = 0.0f; // Y or X diff allowed
+        public float CollinearityTolerance = 0.9f; // Y or X diff allowed
         public float minRectangleWidth = 5.0f;
         public float minRectangleHeight = 5.0f;
+        public float minLineLength = 5.0f;
         public int pageNumber = 0;
         public TemplateModel template;
 
@@ -226,7 +227,6 @@ namespace PdfInspector.Domain.Analysis
 
         }
 
-
         private IEnumerable<RectEntity> MergeAligned(List<RectEntity> lines, bool isHorizontal, int pageNumber)
         {
             var merged = new List<RectEntity>();
@@ -246,7 +246,8 @@ namespace PdfInspector.Domain.Analysis
                 else
                 {
                     current.Name = current.Type.ToString() + (merged.Count + 1).ToString("000");
-                    merged.Add(current);
+                    if (current.Width > minLineLength || current.Height > minLineLength)
+                        merged.Add(current);
                     current = CloneLine(next);
                 }
             }
@@ -370,10 +371,10 @@ namespace PdfInspector.Domain.Analysis
 
         private static void RoundToInt(RectEntity r)
         {
-            r.Left = (float)Math.Round(r.Left);
-            r.Right = (float)Math.Round(r.Right);
-            r.Top = (float)Math.Round(r.Top);
-            r.Bottom = (float)Math.Round(r.Bottom);
+            r.Left = (float)Math.Round(r.Left,1);
+            r.Right = (float)Math.Round(r.Right,1);
+            r.Top = (float)Math.Round(r.Top,1);
+            r.Bottom = (float)Math.Round(r.Bottom,1);
         }
 
         private static string MakeShortName(string? text)
