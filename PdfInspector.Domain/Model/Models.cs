@@ -91,41 +91,44 @@ namespace PdfInspector.Domain.Model
         float LineWidth
     );
 
-    public class RectEntity
+    public class Element
     {
+        [Category("Misc"), JsonPropertyName("name")] public string Name { get; set; } = "";
 
-        [Browsable(false)]
-        public int PageNumber { get; set; }   // 1-based page index
+        [Category("Misc"), JsonPropertyName("type")] public ElementType Type { get; set; }
 
         // geometry (PDF units)
-        [Category("Location & size")] public float Top { get; set; }
-        [Category("Location & size")] public float Left { get; set; }
-        [Category("Location & size")] public float Bottom { get; set; }
-        [Category("Location & size")] public float Right { get; set; }
-        [Browsable(false)] public string Id { get; set; } = Guid.NewGuid().ToString("N");
-        [Category("Misc")] public string Name { get; set; } = "";
-        [Category("Misc")] public RectType Type { get; set; }
+        [Category("Location & size"), JsonPropertyName("left")] public float Left { get; set; }
 
-        [Category("Hierarchy")]
-        [DisplayName("ParentId")]
-        [Description("Parent container id for this element.")]
+        [Category("Location & size"), JsonPropertyName("top")] public float Top { get; set; }
+
+        [Category("Location & size"), JsonPropertyName("right")] public float Right { get; set; }
+
+        [Category("Location & size"), JsonPropertyName("bottom")] public float Bottom { get; set; }
+
+
+        [Category("Location & size"), JsonPropertyName("baseline")]
+        public float? Baseline { get; set; }
+
+        [Browsable(false), JsonPropertyName("id")] public string Id { get; set; } = Guid.NewGuid().ToString("N");
+        
+        [Category("Hierarchy"), DisplayName("ParentId"), Description("Parent container id for this element."), JsonPropertyName("parentId")]
         public string? ParentId { get; set; }
 
+        [Browsable(false),JsonIgnore]
+        public int PageNumber { get; set; }   // 1-based page index
 
         // Shown read-only as name
-        [Category("Misc"), DisplayName("ParentName"), ReadOnly(true)]
+        [Category("Misc"), DisplayName("ParentName"), ReadOnly(true), JsonIgnore]
         public string? ParentName { get; set; }
 
-        [Category("Hierarchy")]
-        [DisplayName("Parent")]
-        [Description("Parent container for this element.")]
-        [TypeConverter(typeof(ParentSelectorConverter))]
+        [Category("Hierarchy"),DisplayName("Parent"), Description("Parent container for this element."), TypeConverter(typeof(ParentSelectorConverter)), JsonIgnore]
         public string Parent
         {
             get => string.IsNullOrEmpty(ParentName) ? "(none)" : ParentName!;
             set
             {
-                var tpl = TemplateModel.Current;
+                var tpl = PdfTemplate.Current;
                 if (tpl == null) return;
 
                 if (string.IsNullOrWhiteSpace(value) || value == "(none)")
@@ -137,7 +140,7 @@ namespace PdfInspector.Domain.Model
 
                 var pageList = tpl.ForPage(PageNumber);
                 var parent = pageList.FirstOrDefault(p =>
-                    p.Name == value && p.Type is RectType.Section or RectType.Table);
+                    p.Name == value && p.Type is ElementType.Section or ElementType.Table);
 
                 if (parent != null)
                 {
@@ -153,58 +156,61 @@ namespace PdfInspector.Domain.Model
         }
 
         // Read-only convenience
-        [Category("Location & size"), ReadOnly(true)]
+        [Category("Location & size"), ReadOnly(true), JsonIgnore]
         public float Width => Math.Abs(Right - Left);
 
-        [Category("Location & size"), ReadOnly(true)]
+        [Category("Location & size"), ReadOnly(true), JsonIgnore]
         public float Height => Math.Abs(Top - Bottom);
 
-        [Category("Location & size")]
-        public float? Baseline { get; set; }
-
         // Props section
-        [DisplayName("Props")]
-        public RectProps Props { get; set; } = new();
+        [DisplayName("Props"), JsonPropertyName("props")]
+        public ElementProps Props { get; set; } = new();
 
-        [Browsable(false), JsonIgnore] public bool BrandNew { get; set; } = true;
+        [JsonPropertyName("elements")]
+        public List<Element> Elements { get; set; } = new List<Element>();
 
+        [JsonIgnore]
         public bool IsSystemContainer { get; set; } = false;
         public RetrievalKind? Retrieval { get; set; } // optional metadata
 
-        public override string ToString() =>
-            $"{Type} '{Name}' (Page {PageNumber}) [{Left}, {Bottom}, {Right}, {Top}]";
+        [Browsable(false), JsonIgnore]
+        public bool BrandNew { get; set; } = true;
+
+        public override string ToString() => $"{Type} '{Name}' (Page {PageNumber}) [{Left}, {Bottom}, {Right}, {Top}]";
 
         // Helpers
-        public bool Contains(RectEntity child) =>
-            child.Left >= Left && child.Right <= Right &&
-            child.Bottom >= Bottom && child.Top <= Top;
+        public bool Contains(Element child) => child.Left >= Left && child.Right <= Right && child.Bottom >= Bottom && child.Top <= Top;
     }
 
     [TypeConverter(typeof(ExpandableObjectConverter))]   // <= add this
-    public class RectProps
+    public class ElementProps
     {
-        [Browsable(false), JsonIgnore] public RectEntity? Owner { get; set; }
+        [Browsable(false), JsonIgnore] 
+        public Element? Owner { get; set; }
 
-        [Category("Props")] public int? ColumnIndex { get; set; }
-        [Category("Props")] public string? Justification { get; set; }   // string or your enum
-        [Category("Props")] public string? ParseType { get; set; }       // string or your enum
-        [Category("Props")] public string? Regex { get; set; }
+        [Category("Props"), JsonPropertyName("columnIndex")] 
+        public int? ColumnIndex { get; set; }
+        
+        [Category("Props"), JsonPropertyName("justification")]
+        public string? Justification { get; set; } 
+
+        [Category("Props"), JsonPropertyName("parseType")] 
+        public string? ParseType { get; set; }
+
+        [Category("Props"), JsonPropertyName("regex")] 
+        public string? Regex { get; set; }
 
         // Anchors: store Ids internally but show names via TypeConverter
-        [Category("Anchors"), DisplayName("Right of"),
-         TypeConverter(typeof(AnchorConverter))]
+        [Category("Anchors"), DisplayName("Right of"),TypeConverter(typeof(AnchorConverter)), JsonPropertyName("anchorRightOfId")]
         public string? AnchorRightOfId { get; set; }
 
-        [Category("Anchors"), DisplayName("Left of"),
-         TypeConverter(typeof(AnchorConverter))]
+        [Category("Anchors"), DisplayName("Left of"),TypeConverter(typeof(AnchorConverter)), JsonPropertyName("anchorLeftOfId")]
         public string? AnchorLeftOfId { get; set; }
 
-        [Category("Anchors"), DisplayName("Above of"),
-         TypeConverter(typeof(AnchorConverter))]
+        [Category("Anchors"), DisplayName("Above of"),TypeConverter(typeof(AnchorConverter)), JsonPropertyName("anchorAboveOfId")]
         public string? AnchorAboveOfId { get; set; }
 
-        [Category("Anchors"), DisplayName("Below of"),
-         TypeConverter(typeof(AnchorConverter))]
+        [Category("Anchors"), DisplayName("Below of"),TypeConverter(typeof(AnchorConverter)), JsonPropertyName("anchorBelowOfId")]
         public string? AnchorBelowOfId { get; set; }
     }
 
@@ -349,10 +355,28 @@ namespace PdfInspector.Domain.Model
     }
 
     /// <summary>
+    /// Holds the decoded data from a Slovenian UPN QR code.
+    /// </summary>
+    public record UpnQrData
+    {
+        public string? PayerName { get; init; }
+        public string? PayerAddress { get; init; }
+        public string? PayerCity { get; init; }
+        public string? Amount { get; init; }
+        public string? Purpose { get; init; }
+        public string? DueDate { get; init; }
+        public string? PayeeIBAN { get; init; }
+        public string? PayeeReference { get; init; }
+        public string? PayeeName { get; init; }
+        public string? PayeeAddress { get; init; }
+        public string? PayeeCity { get; init; }
+    }
+
+    /// <summary>
     /// Represents a single scanned barcode, its raw text, 
     /// and its decoded, structured data.
     /// </summary>
-    public record Barcode
+    public record InspectorBarcode
     {
         /// <summary>
         /// The identified type of the barcode (e.g., "QrFaktura", "PayBySquare").

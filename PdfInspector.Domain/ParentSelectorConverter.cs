@@ -11,17 +11,17 @@ namespace PdfInspector.Domain
 
         public override StandardValuesCollection GetStandardValues(ITypeDescriptorContext context)
         {
-            if (context?.Instance is not RectEntity current) 
+            if (context?.Instance is not Element current) 
                 return new(Array.Empty<string>());
 
-            var tpl = TemplateModel.Current;
+            var tpl = PdfTemplate.Current;
             if (tpl is null) return new(Array.Empty<string>());
 
             // look on the same page
             var pageList = tpl.ForPage(current.PageNumber);
 
             var options = pageList
-                .Where(r => r.Type is RectType.Section or RectType.Table)
+                .Where(r => r.Type is ElementType.Section or ElementType.Table)
                 .Where(c => c.Contains(current))    // Option 1: only surrounding containers
                 .Select(c => c.Name)
                 .Distinct()
@@ -36,10 +36,10 @@ namespace PdfInspector.Domain
 
         public override object ConvertFrom(ITypeDescriptorContext context, CultureInfo culture, object value)
         {
-            if (context?.Instance is not RectEntity current) 
+            if (context?.Instance is not Element current) 
                 return base.ConvertFrom(context, culture, value);
 
-            var tpl = TemplateModel.Current;
+            var tpl = PdfTemplate.Current;
             if (tpl is null) 
                 return base.ConvertFrom(context, culture, value);
 
@@ -52,7 +52,7 @@ namespace PdfInspector.Domain
             }
 
             var parent = tpl.ForPage(current.PageNumber)
-                            .FirstOrDefault(p => p.Name == name && (p.Type is RectType.Section or RectType.Table));
+                            .FirstOrDefault(p => p.Name == name && (p.Type is ElementType.Section or ElementType.Table));
             if (parent != null)
             {
                 current.ParentId = parent.Id;

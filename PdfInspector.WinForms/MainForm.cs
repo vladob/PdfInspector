@@ -17,8 +17,8 @@ namespace PdfInspector.WinForms
         private PdfRenderer renderer;
         private OverlayControl overlay;
         private PdfDocument? doc;
-        private TemplateModel template = new();
-        private readonly List<RectEntity> _childrenBacking = [];
+        private PdfTemplate template = new();
+        private readonly List<Element> _childrenBacking = [];
         private int lastselectedChiledrenIndex = -1;
 
         public enum ShapeVisibility
@@ -108,17 +108,17 @@ namespace PdfInspector.WinForms
         private void OnProperty_ValueChanged(object s, PropertyValueChangedEventArgs e)
         {
             // If ParentId changed, update ParentName
-            if (props.SelectedObject is RectEntity r && !string.IsNullOrEmpty(r.ParentId))
+            if (props.SelectedObject is Element r && !string.IsNullOrEmpty(r.ParentId))
             {
                 r.ParentName = overlay.GetSectionById(r.ParentId!)?.Name;
             }
-            else if (props.SelectedObject is RectEntity r2) r2.ParentName = null;
+            else if (props.SelectedObject is Element r2) r2.ParentName = null;
             overlay.Invalidate();
             RebuildChildrenList();
-            RebuildOutlineTree(selectId: (props.SelectedObject as RectEntity)?.Id, ensureVisible: true);
+            RebuildOutlineTree(selectId: (props.SelectedObject as Element)?.Id, ensureVisible: true);
         }
 
-        private void OnOverlay_SelectionChanged(RectEntity? sel)
+        private void OnOverlay_SelectionChanged(Element? sel)
         {
             //_lastSelectedId = sel?.Id;
 
@@ -130,7 +130,7 @@ namespace PdfInspector.WinForms
                     ? overlay.GetSectionById(sel.ParentId!)?.Name
                     : null;
                 props.SelectedObject = sel;
-                if (sel.Type == RectType.Section)
+                if (sel.Type == ElementType.Section)
                 {
                     RebuildChildrenList();
                 }
@@ -140,12 +140,12 @@ namespace PdfInspector.WinForms
         private void OnOverlay_TemplateChanged()
         {
             RebuildChildrenList();
-            RebuildOutlineTree(selectId: (props.SelectedObject as RectEntity)?.Id, ensureVisible: true);
+            RebuildOutlineTree(selectId: (props.SelectedObject as Element)?.Id, ensureVisible: true);
         }
 
         private void OnNode_MouseClick(object sender, TreeNodeMouseClickEventArgs e)
         {
-            if (e.Node?.Tag is RectEntity r)
+            if (e.Node?.Tag is Element r)
             {
                 SelectItemInList(r);
             }
@@ -196,7 +196,7 @@ namespace PdfInspector.WinForms
 
             // --- START: Full State Reset ---
 
-            template = new TemplateModel();
+            template = new PdfTemplate();
             overlay.SetTemplate(template);
             //_preloadedShapes.Clear();
             _childrenBacking.Clear();
@@ -226,7 +226,7 @@ namespace PdfInspector.WinForms
             overlay.SetDocument(doc);
 
             RefreshPageUi();
-            RebuildOutlineTree(selectId: (props.SelectedObject as RectEntity)?.Id, ensureVisible: true);
+            RebuildOutlineTree(selectId: (props.SelectedObject as Element)?.Id, ensureVisible: true);
             RebuildChildrenList();
             UpdateUiEnabled(true);     // enable toolbar now that a PDF is loaded
             overlay.Focus();
@@ -242,7 +242,7 @@ namespace PdfInspector.WinForms
 
             overlay.SetTemplate(template);
             //RefreshSectionPicker();
-            RebuildOutlineTree(selectId: (props.SelectedObject as RectEntity)?.Id, ensureVisible: true);
+            RebuildOutlineTree(selectId: (props.SelectedObject as Element)?.Id, ensureVisible: true);
             RebuildChildrenList();
             overlay.Focus();
         }
@@ -298,7 +298,7 @@ namespace PdfInspector.WinForms
             zeroBased = Math.Clamp(zeroBased, 0, doc.PageCount - 1);
             renderer.Page = zeroBased;
             RefreshPageUi();
-            RebuildOutlineTree(selectId: (props.SelectedObject as RectEntity)?.Id, ensureVisible: true);
+            RebuildOutlineTree(selectId: (props.SelectedObject as Element)?.Id, ensureVisible: true);
             RebuildChildrenList();
 
             overlay.Invalidate();
@@ -331,7 +331,7 @@ namespace PdfInspector.WinForms
             lstChildren.Items.Clear();
             _childrenBacking.Clear();
 
-            if (props.SelectedObject is RectEntity sel && sel.Type == RectType.Section)
+            if (props.SelectedObject is Element sel && sel.Type == ElementType.Section)
             {
                 var all = overlay.GetAllOnCurrentPage();
                 var kids = all.Where(x => x.ParentId == sel.Id).OrderByDescending(x => x.Top).ThenBy(x => x.Left).ToList();
@@ -346,7 +346,7 @@ namespace PdfInspector.WinForms
             {
                 // Show ORPHANS when no section is selected (your point #3)
                 var pageAll = overlay.GetAllOnCurrentPage();
-                var orphans = pageAll.Where(x => x.Type != RectType.Section && x.ParentId == null)
+                var orphans = pageAll.Where(x => x.Type != ElementType.Section && x.ParentId == null)
                                      .OrderByDescending(x => x.Top).ThenBy(x => x.Left).ToList();
 
                 if (orphans.Count == 0)
@@ -365,7 +365,7 @@ namespace PdfInspector.WinForms
             lstChildren.EndUpdate();
         }
 
-        private void SelectItemInList(RectEntity r)
+        private void SelectItemInList(Element r)
         {
             // Ensure we’re in Elements mode so dimming/selection behaves as intended
             if (!rbElements.Checked)
@@ -388,7 +388,7 @@ namespace PdfInspector.WinForms
 
             // Capture state before rebuild
             var expanded = CaptureExpandedNodeKeys(treeOutline);
-            var prevSelectedId = selectId ?? (treeOutline.SelectedNode?.Tag as RectEntity)?.Id;
+            var prevSelectedId = selectId ?? (treeOutline.SelectedNode?.Tag as Element)?.Id;
             var prevTopKey = treeOutline.TopNode?.Name;
 
             treeOutline.BeginUpdate();
@@ -397,7 +397,7 @@ namespace PdfInspector.WinForms
             var all = overlay.GetAllOnCurrentPage();
 
             // Sections (top-level)
-            var sections = all.Where(x => x.Type == RectType.Section)
+            var sections = all.Where(x => x.Type == ElementType.Section)
                               .OrderByDescending(x => x.Top).ThenBy(x => x.Left)
                               .ToList();
 
@@ -415,7 +415,7 @@ namespace PdfInspector.WinForms
             }
 
             // Orphans (optional group)
-            var orphans = all.Where(x => x.Type != RectType.Section && x.ParentId == null)
+            var orphans = all.Where(x => x.Type != ElementType.Section && x.ParentId == null)
                              .OrderBy(x => x.Type).ThenBy(x => x.Name)
                              .ToList();
             if (orphans.Count > 0)
@@ -433,7 +433,7 @@ namespace PdfInspector.WinForms
             TreeNode? nodeToSelect = null;
             if (!string.IsNullOrEmpty(prevSelectedId))
             {
-                nodeToSelect = FindNode(treeOutline, n => (n.Tag as RectEntity)?.Id == prevSelectedId);
+                nodeToSelect = FindNode(treeOutline, n => (n.Tag as Element)?.Id == prevSelectedId);
                 if (nodeToSelect != null)
                 {
                     // Expand ancestors so it's visible
@@ -462,7 +462,7 @@ namespace PdfInspector.WinForms
         }
 
         // --- Outline state helpers ---
-        private static string NodeKeyFor(RectEntity r) => $"{r.Type}:{r.Id}";
+        private static string NodeKeyFor(Element r) => $"{r.Type}:{r.Id}";
         private const string OrphansNodeKey = "OrphansRoot";
 
         private static HashSet<string> CaptureExpandedNodeKeys(System.Windows.Forms.TreeView tv)
@@ -502,14 +502,14 @@ namespace PdfInspector.WinForms
             return found;
         }
 
-        private int FindChildIndex(Func<RectEntity, bool> match)
+        private int FindChildIndex(Func<Element, bool> match)
         {
             for (int i = 0; i < _childrenBacking.Count; i++)
                 if (match(_childrenBacking[i])) return i;
             return -1;
         }
 
-        private bool SelectChild(Func<RectEntity, bool> match, bool ensureVisible = true)
+        private bool SelectChild(Func<Element, bool> match, bool ensureVisible = true)
         {
             int i = FindChildIndex(match);
             if (i >= 0)
@@ -522,7 +522,7 @@ namespace PdfInspector.WinForms
 
         private void AtAfterSelect(object sender, TreeViewEventArgs e)
         {
-            if (e.Node?.Tag is RectEntity r)
+            if (e.Node?.Tag is Element r)
             {
                 SelectItemInList(r);
             }
@@ -533,7 +533,7 @@ namespace PdfInspector.WinForms
             if (e.KeyCode == Keys.Delete)
             {
                 var node = treeOutline.SelectedNode;
-                if (node?.Tag is RectEntity re)
+                if (node?.Tag is Element re)
                 {
                     // Remove from the underlying page list shown by the overlay
                     // Replace `overlay` with your OverlayControl instance name:
@@ -586,7 +586,8 @@ namespace PdfInspector.WinForms
                     var spans = _extractor.GetTextSpans(currentPdfPath, renderer.Page + 1);
                     var shapes = PathCaptureProcessor.CaptureAll(currentPdfPath, renderer.Page + 1);
                     template.AcroFormFields = _extractor.GetFormFields(currentPdfPath);
-                    
+                    var qrCodes = _extractor.GetQrCodesData(currentPdfPath, renderer.Page + 1);
+                    template.GetPage(renderer.Page + 1).Barcodes = qrCodes;
 
                     message = finder.GetTexts((List<TextSpan>)spans) + System.Environment.NewLine;
                     message += finder.GetShapes(shapes) + System.Environment.NewLine;

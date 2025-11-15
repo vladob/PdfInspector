@@ -10,9 +10,9 @@ namespace PdfInspector.Domain.Analysis
         public float minRectangleHeight = 5.0f;
         public float minLineLength = 5.0f;
         public int pageNumber = 0;
-        public TemplateModel template;
+        public PdfTemplate template;
 
-        public ItemsCollector(TemplateModel template, int pageNumber)
+        public ItemsCollector(PdfTemplate template, int pageNumber)
         {
             this.template = template;
             this.pageNumber = pageNumber;
@@ -33,7 +33,7 @@ namespace PdfInspector.Domain.Analysis
                 float h = Math.Abs(t.Top - t.Bottom);
                 if (w < 2 || h < 2) continue; // tweak thresholds as you like
 
-                var r = new RectEntity
+                var r = new Element
                 {
                     Left = t.Left,
                     Right = t.Right,
@@ -41,9 +41,9 @@ namespace PdfInspector.Domain.Analysis
                     Bottom = t.Bottom,
                     // Use a short display name; you can keep full text in Props later if needed
                     Name = MakeShortName(t.Text),
-                    Type = RectType.Value,           // or Placeholder – your choice
+                    Type = ElementType.Value,           // or Placeholder – your choice
                     ParentId = sysText.Id,                 // you can auto-assign later
-                    Props = new RectProps(),
+                    Props = new ElementProps(),
                     PageNumber = pageNumber
                 };
 
@@ -66,7 +66,7 @@ namespace PdfInspector.Domain.Analysis
             string sectionId = string.Empty;
             string shapeName = string.Empty;
             RetrievalKind retrievalKind = RetrievalKind.None;
-            RectType rectType = RectType.Rectangle;
+            ElementType rectType = ElementType.Rectangle;
 
             // Create/reuse the three system sections
             var sysH = SystemSectionManager.GetOrCreate(template, pageNumber, RetrievalKind.LineH, template.GetPage(pageNumber).Size);
@@ -82,27 +82,27 @@ namespace PdfInspector.Domain.Analysis
                         sectionId = sysH.Id;
                         shapeName = "HLine"+ LineHcount.ToString("000");
                         retrievalKind = RetrievalKind.LineH;
-                        rectType = RectType.HorizontalLine;
+                        rectType = ElementType.HorizontalLine;
                         LineHcount++;
                         break;
                     case ShapeKind.LineV:
                         sectionId = sysV.Id;
                         shapeName = "VLine"+ LineVcount.ToString("000");
                         retrievalKind = RetrievalKind.LineV;
-                        rectType = RectType.VerticalLine;
+                        rectType = ElementType.VerticalLine;
                         LineVcount++;
                         break;
                     case ShapeKind.Rectangle:
                         sectionId = sysR.Id;
                         shapeName = "Rectangle"+ RectCount.ToString("000");
                         retrievalKind = RetrievalKind.Rectangle;
-                        rectType = RectType.Rectangle;
+                        rectType = ElementType.Rectangle;
                         RectCount++;
                         break;
                     default:
                         continue;
                 }
-                var item = new RectEntity
+                var item = new Element
                 {
                     Left = sh.Bounds.Left,
                     Right = sh.Bounds.Right,
@@ -112,7 +112,7 @@ namespace PdfInspector.Domain.Analysis
                     Name = shapeName,
                     ParentId = sectionId,
                     Retrieval = retrievalKind,
-                    Props = new RectProps(),
+                    Props = new ElementProps(),
                     PageNumber = pageNumber
                 };
 
@@ -127,16 +127,16 @@ namespace PdfInspector.Domain.Analysis
         {
             var pageItems = template.ForPage(pageNumber);
 
-            var consolidated = new List<RectEntity>();
+            var consolidated = new List<Element>();
 
             var horizontals = pageItems
-                .Where(r => r.Type == RectType.HorizontalLine)
+                .Where(r => r.Type == ElementType.HorizontalLine)
                 .OrderByDescending(r => r.Top)
                 .ThenBy(r => r.Left)
                 .ToList();
 
             var verticals = pageItems
-                .Where(r => r.Type == RectType.VerticalLine)
+                .Where(r => r.Type == ElementType.VerticalLine)
                 .OrderBy(r => r.Left)
                 .ThenByDescending(r => r.Top)
                 .ToList();
@@ -159,7 +159,7 @@ namespace PdfInspector.Domain.Analysis
                 i.Retrieval == RetrievalKind.LineV);
 
             var systemSections = pageItems
-                .Where(r => r.Type == RectType.Section && r.IsSystemContainer)
+                .Where(r => r.Type == ElementType.Section && r.IsSystemContainer)
                 .ToList();
 
             foreach(var section in systemSections)
@@ -188,7 +188,7 @@ namespace PdfInspector.Domain.Analysis
 
             foreach (var line in linesToSearch)
             {
-                if (line.Type == RectType.HorizontalLine)
+                if (line.Type == ElementType.HorizontalLine)
                 {
                     hLines.Add(new NormalizedHLine(
                         line.Id,
@@ -198,7 +198,7 @@ namespace PdfInspector.Domain.Analysis
                         line.Right + 1.0f
                     ));
                 }
-                else if (line.Type == RectType.VerticalLine)
+                else if (line.Type == ElementType.VerticalLine)
                 {
                     vLines.Add(new NormalizedVLine(
                         line.Id,
@@ -240,9 +240,9 @@ namespace PdfInspector.Domain.Analysis
 
 
 
-        private IEnumerable<RectEntity> MergeAligned(List<RectEntity> lines, bool isHorizontal, int pageNumber)
+        private IEnumerable<Element> MergeAligned(List<Element> lines, bool isHorizontal, int pageNumber)
         {
-            var merged = new List<RectEntity>();
+            var merged = new List<Element>();
             if (lines.Count == 0)
                 return merged;
 
@@ -269,7 +269,7 @@ namespace PdfInspector.Domain.Analysis
             return merged;
         }
 
-        private bool CanMerge(RectEntity a, RectEntity b, bool isHorizontal)
+        private bool CanMerge(Element a, Element b, bool isHorizontal)
         {
             if (isHorizontal)
             {
@@ -290,7 +290,7 @@ namespace PdfInspector.Domain.Analysis
             }
         }
 
-        private RectEntity MergeTwo(RectEntity a, RectEntity b, bool isHorizontal)
+        private Element MergeTwo(Element a, Element b, bool isHorizontal)
         {
             var merged = CloneLine(a);
             if (isHorizontal)
@@ -309,9 +309,9 @@ namespace PdfInspector.Domain.Analysis
             return merged;
         }
 
-        private RectEntity CloneLine(RectEntity src)
+        private Element CloneLine(Element src)
         {
-            return new RectEntity
+            return new Element
             {
                 PageNumber = src.PageNumber,
                 Type = src.Type,
@@ -321,13 +321,13 @@ namespace PdfInspector.Domain.Analysis
                 Bottom = src.Bottom,
                 Name = src.Name,
                 Retrieval = src.Retrieval,
-                Props = new RectProps()
+                Props = new ElementProps()
             };
         }
 
-        private List<RectEntity> FindRectangles(List<NormalizedVLine> vLines, List<NormalizedHLine> hLines)
+        private List<Element> FindRectangles(List<NormalizedVLine> vLines, List<NormalizedHLine> hLines)
         {
-            var foundRectangles = new List<RectEntity>();
+            var foundRectangles = new List<Element>();
 
             var topLinesByY = hLines.OrderByDescending(h => h.Top).ThenBy(h => h.Left);
 
@@ -360,15 +360,15 @@ namespace PdfInspector.Domain.Analysis
                                 vLeft.Used = true;
                                 vRight.Used = true;
                                 bottomLine.Used = true;
-                                foundRectangles.Add(new RectEntity
+                                foundRectangles.Add(new Element
                                 {
                                     Name = $"Rect_{foundRectangles.Count + 1}",
-                                    Type = RectType.ClosedArea,
+                                    Type = ElementType.ClosedArea,
                                     Left = (float)vLeft.Left,
                                     Right = (float)vRight.Right,
                                     Top = (float)topLine.Top,
                                     Bottom = (float)bottomLine.Bottom,
-                                    Props = new RectProps()
+                                    Props = new ElementProps()
                                 });
                             }
                         }
@@ -382,7 +382,7 @@ namespace PdfInspector.Domain.Analysis
             return foundRectangles;
         }
 
-        private static void RoundToInt(RectEntity r)
+        private static void RoundToInt(Element r)
         {
             r.Left = (float)Math.Round(r.Left,1);
             r.Right = (float)Math.Round(r.Right,1);

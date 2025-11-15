@@ -8,7 +8,7 @@ namespace PdfInspector.Domain
     {
         // MainForm should set this once:
         // AnchorServices.GetCurrentPageItems = () => _overlay.GetAllOnCurrentPage();
-        public static Func<IEnumerable<RectEntity>>? GetCurrentPageItems;
+        public static Func<IEnumerable<Element>>? GetCurrentPageItems;
     }
 
     public sealed class AnchorConverter : StringConverter
@@ -18,8 +18,8 @@ namespace PdfInspector.Domain
 
         public override StandardValuesCollection GetStandardValues(ITypeDescriptorContext context)
         {
-            var owner = (context?.Instance as RectProps)?.Owner;
-            var items = AnchorServices.GetCurrentPageItems?.Invoke() ?? Enumerable.Empty<RectEntity>();
+            var owner = (context?.Instance as ElementProps)?.Owner;
+            var items = AnchorServices.GetCurrentPageItems?.Invoke() ?? Enumerable.Empty<Element>();
             var containerId = owner?.ParentId;
 
             // The PropertyGrid expects values of the same type as the property: string (IDs).
@@ -45,7 +45,7 @@ namespace PdfInspector.Domain
                 var id = value as string;
                 if (string.IsNullOrEmpty(id)) return "(none)";
 
-                var items = AnchorServices.GetCurrentPageItems?.Invoke() ?? Enumerable.Empty<RectEntity>();
+                var items = AnchorServices.GetCurrentPageItems?.Invoke() ?? Enumerable.Empty<Element>();
                 var match = items.FirstOrDefault(x => x.Id == id);
                 return match != null ? $"{match.Type}: {match.Name}" : "(none)";
             }
@@ -61,7 +61,7 @@ namespace PdfInspector.Domain
             var s = value as string;
             if (string.IsNullOrWhiteSpace(s) || s == "(none)") return null;
 
-            var items = AnchorServices.GetCurrentPageItems?.Invoke() ?? Enumerable.Empty<RectEntity>();
+            var items = AnchorServices.GetCurrentPageItems?.Invoke() ?? Enumerable.Empty<Element>();
             // exact id match?
             if (items.Any(x => x.Id == s)) return s;
 

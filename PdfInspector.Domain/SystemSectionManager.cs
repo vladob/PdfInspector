@@ -12,27 +12,27 @@ namespace PdfInspector.Domain
         /// <summary>
         /// Get or create a system section on a specific page.
         /// </summary>
-        public static RectEntity GetOrCreate(TemplateModel template, int pageNumber, RetrievalKind kind, SizeF pageSize)
+        public static Element GetOrCreate(PdfTemplate template, int pageNumber, RetrievalKind kind, SizeF pageSize)
         {
             var items = template.ForPage(pageNumber); // <-- work with the page list
             var name = GetSystemName(kind);
 
             var section = items
-                .OfType<RectEntity>()
+                .OfType<Element>()
                 .FirstOrDefault(e => e.IsSystemContainer && e.Name == name);
 
             if (section is null)
             {
-                section = new RectEntity
+                section = new Element
                 {
                     Name = name,
-                    Type = RectType.Section,
+                    Type = ElementType.Section,
                     IsSystemContainer = true,
                     Left = 0,
                     Bottom = 0,
                     Right = pageSize.Width,
                     Top = pageSize.Height,
-                    Props = new RectProps()
+                    Props = new ElementProps()
                 };
                 items.Add(section); // <-- add to the page list
             }
@@ -43,21 +43,33 @@ namespace PdfInspector.Domain
         /// <summary>
         /// Remove all children previously placed under the given system section (on a specific page).
         /// </summary>
-        public static void Clear(TemplateModel template, int pageNumber, RetrievalKind kind)
+        public static void Clear(PdfTemplate template, int pageNumber, RetrievalKind kind)
         {
             var items = template.ForPage(pageNumber); // <-- page list
             var name = GetSystemName(kind);
 
             var sys = items
-                .OfType<RectEntity>()
+                .OfType<Element>()
                 .FirstOrDefault(e => e.IsSystemContainer && e.Name == name);
 
             if (sys is null) return;
 
             // Remove only children of this system section (keep the container itself)
-            items.RemoveAll(e => e is RectEntity re &&
+            items.RemoveAll(e => e is Element re &&
                                  !re.IsSystemContainer &&
                                  re.ParentId == sys.Id);
         }
+/*
+        public enum RetrievalKind
+        {
+            None = 0,
+            LineH,
+            LineV,
+            Rectangle,
+            ClosedArea,
+            TextBounds,
+            ConsolidatedLines
+        }
+*/
     }
 }

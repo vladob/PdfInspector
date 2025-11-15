@@ -47,6 +47,8 @@ namespace PdfInspector.Core.Extraction
             return new Dictionary<string, string>();
         }
 
+
+
         public IReadOnlyList<TextSpan> GetTextSpans(string pdfPath, int? page = null)
         {
             var result = new List<TextSpan>();
@@ -60,70 +62,17 @@ namespace PdfInspector.Core.Extraction
 
             var metadata2 = pdf.GetXmpMetadata();
 
-            /*
-            PdfAcroForm form = PdfFormCreator.GetAcroForm(pdf,false);
-
-            //PdfAcroForm form = pdf.GetCatalog().GetAcroForm(false);
-
-            if (form != null)
-            {
-                Console.WriteLine("--- AcroForm Data Found! ---");
-
-                // 2. Get the dictionary of all fields
-                //IDictionary<string, PdfFormField> fields = form.GetAllFormFields();
-                var xfaForm = form.GetXfaForm();
-		        var node = xfaForm.GetDatasetsNode();
-
-                var xmlDocument = xfaForm.GetDomDocument();
-
-                var fields = form.GetAllFormFields();
-                var fields2 = form.GetXFAResource();
-                var fields3 = form.GetAllFormFieldsAndAnnotations();
-
-                IDictionary<string, string> acroFormDictionary = new Dictionary<string, string>();
-
-                acroFormDictionary = fields.ToDictionary(
-                    kvp => kvp.Key,
-                    kvp => kvp.Value.GetValueAsString()
-                );
-
-                // 3. Loop through each field
-                foreach (var kvp in fields)
-                {
-                    string fieldName = kvp.Key;
-                    PdfFormField field = kvp.Value;
-
-                    // 4. Get the field's value
-                    string fieldValue = field.GetValueAsString();
-
-                    Console.WriteLine($"Field Name: {fieldName}");
-                    Console.WriteLine($"Field Value: {fieldValue}");
-                    Console.WriteLine("-------------------------");
-
-                    // Now you can map this to your JSON template, e.g.:
-                    // if (fieldName.Equals("IBAN", StringComparison.OrdinalIgnoreCase))
-                    // {
-                    //    template.Iban = fieldValue;
-                    // }
-                }
-            }
-            else
-            {
-                Console.WriteLine("This PDF does not contain AcroForm data.");
-            }
-            */
-
             var tree = pdf.GetCatalog().GetNameTree(PdfName.EmbeddedFiles);
             var entries = tree?.GetNames();
 
-            Dictionary<int, string> pdfObjects = new Dictionary<int, string>();
+            //Dictionary<int, string> pdfObjects = new Dictionary<int, string>();
 
             for(int i = 1; i <= pdf.GetNumberOfPdfObjects(); i++)
             {
                 var obj = pdf.GetPdfObject(i);
                 if (obj != null)
                 {
-                    pdfObjects[i] = obj.ToString();
+                    //pdfObjects[i] = obj.ToString();
                     if (obj.IsStream())
                     {
                         if (obj.ToString().Contains("/Subtype /Image"))
@@ -135,7 +84,7 @@ namespace PdfInspector.Core.Extraction
             }
 
             var isdocstreem = GetEmbeddedIsdoc(pdfPath);
-            var acroFormData = GetAcroForm(pdf);
+            //var acroFormData = GetAcroForm(pdf);
 
             if (page is int one)
             {
@@ -147,6 +96,40 @@ namespace PdfInspector.Core.Extraction
                     processor.ProcessPageContent(pdf.GetPage(p));
             }
             return result;
+        }
+
+        public List<InspectorBarcode> GetQrCodesData(string pdfPath, int? page = null)
+        {
+            var barcodesFound = new List<InspectorBarcode>();
+            using var pdf = new PdfDocument(new PdfReader(pdfPath));
+
+            for (int i = 1; i <= pdf.GetNumberOfPdfObjects(); i++)
+            {
+                var imageStream = pdf.GetPdfObject(i);
+                if (imageStream != null)
+                {
+                    //pdfObjects[i] = obj.ToString();
+                    if (imageStream.IsStream())
+                    {
+                        if (imageStream.ToString().Contains("/Subtype /Image"))
+                        {
+                            if (imageStream != null)
+                            {
+                                var image = new PdfImageXObject(imageStream as PdfStream);
+                                using (var stream = new MemoryStream(image.GetImageBytes()))
+                                {
+                                    using (Bitmap bitmap = (Bitmap)new Bitmap(stream))
+                                    {
+                                        barcodesFound = GetQrCodesData(bitmap);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            return barcodesFound;
         }
 
         public IReadOnlyList<VectorRect> GetRectangles(string pdfPath, int? page = null)
@@ -276,6 +259,9 @@ namespace PdfInspector.Core.Extraction
                     // 6. Read the barcodes. 'From' returns a List<Barcode>.
                     var results = barcodeReader.From(iv);
 
+                    PayBySquareData? payData;
+                    QrFakturaData? fakturaData;
+
                     if (results != null && results.Length > 0)
                     {
                         Debug.Print($"Found {results.Length} barcodes.");
@@ -287,7 +273,7 @@ namespace PdfInspector.Core.Extraction
                             Console.WriteLine("Format identified: QR Faktura (CZ)");
 
                             var decoder = new QrFakturaDecoder();
-                            var fakturaData = decoder.Decode(qrText);
+                            fakturaData = decoder.Decode(qrText);
 
                             Console.WriteLine($"Successfully decoded QR Faktura. Invoice ID: {fakturaData.ID}");
                         }
@@ -299,7 +285,7 @@ namespace PdfInspector.Core.Extraction
                             try
                             {
                                 var decoder = new PayBySquareDecoder();
-                                var payData = decoder.Decode(qrText);
+                                payData = decoder.Decode(qrText);
 
                                 Console.WriteLine($"Successfully decoded bysquare. IBAN: {payData.IBAN}");
                             }
@@ -317,6 +303,154 @@ namespace PdfInspector.Core.Extraction
                 }
             }
             return resultText;
+        }
+
+        public List<InspectorBarcode> GetQrCodesData(Bitmap image)
+        {
+            var barcodesFound = new List<InspectorBarcode>();
+            if (image == null)
+            {
+                return barcodesFound;
+            }
+
+            // 1. Save the System.Drawing.Bitmap to a MemoryStream
+            SKBitmap skBitmap;
+            using (var stream = new MemoryStream())
+            {
+                image.Save(stream, System.Drawing.Imaging.ImageFormat.Png);
+                stream.Position = 0;
+                skBitmap = SKBitmap.Decode(stream);
+            }
+
+            if (skBitmap == null)
+            {
+                return barcodesFound;
+            }
+
+            using (skBitmap)
+            {
+                using (var img = skBitmap.Copy(SKColorType.Gray8))
+                {
+                    if (img == null) return barcodesFound;
+
+                    var iv = new ImageView(img.GetPixels(), img.Info.Width, img.Info.Height, ZXingCpp.ImageFormat.Lum);
+                    var barcodeReader = new ZXingCpp.BarcodeReader()
+                    {
+                        Formats = BarcodeFormats.Any,
+                        TryInvert = true
+                    };
+
+                    // 6. Read the barcodes. 'From' returns a List<Barcode>.
+                    var results = barcodeReader.From(iv);
+
+                    if (results != null && results.Length > 0)
+                    {
+                        Debug.Print($"Found {results.Length} barcodes.");
+
+                        // --- LOOP THROUGH ALL RESULTS ---
+                        foreach (var result in results)
+                        {
+                            string qrText = result.Text;
+                            if (string.IsNullOrEmpty(qrText)) continue;
+
+                            // --- 1. Check for QR Faktura (Czech) ---
+                            if (qrText.StartsWith("SID*"))
+                            {
+                                var decoder = new QrFakturaDecoder();
+                                var fakturaData = decoder.Decode(qrText);
+                                barcodesFound.Add(new InspectorBarcode
+                                {
+                                    BarcodeType = "QrFaktura",
+                                    CapturedText = qrText,
+                                    Decoded = fakturaData
+                                });
+                                Console.WriteLine($"Successfully decoded QR Faktura. Invoice ID: {fakturaData.ID}");
+                            }
+                            // --- 2. Check for "bysquare" (Slovak) ---
+                            else if (qrText.StartsWith("000"))
+                            {
+                                try
+                                {
+                                    var decoder = new PayBySquareDecoder();
+                                    var payData = decoder.Decode(qrText);
+                                    barcodesFound.Add(new InspectorBarcode
+                                    {
+                                        BarcodeType = "PayBySquare",
+                                        CapturedText = qrText,
+                                        Decoded = payData
+                                    });
+                                    Console.WriteLine($"Successfully decoded bysquare. IBAN: {payData.IBAN}");
+                                }
+                                catch (Exception ex)
+                                {
+                                    Console.WriteLine($"Failed to decode bysquare string: {ex.Message}");
+                                    barcodesFound.Add(new InspectorBarcode { BarcodeType = "PayBySquare (Error)", CapturedText = qrText, Decoded = null });
+                                }
+                            }
+                            // --- 3. Check for UPN QR (Slovenian) ---
+                            else if (qrText.StartsWith("UPNQR"))
+                            {
+                                var decoder = new UpnQrDecoder();
+                                var upnData = decoder.Decode(qrText);
+                                barcodesFound.Add(new InspectorBarcode
+                                {
+                                    BarcodeType = "UpnQr",
+                                    CapturedText = qrText,
+                                    Decoded = upnData
+                                });
+                                Console.WriteLine($"Successfully decoded UPN QR. Payee: {upnData.PayeeName}");
+                            }
+                            // --- 4. Fallback (Unknown) ---
+                            else
+                            {
+                                barcodesFound.Add(new InspectorBarcode
+                                {
+                                    BarcodeType = "Unknown",
+                                    CapturedText = qrText,
+                                    Decoded = null
+                                });
+                                Console.WriteLine("QR code scanned, but format is not recognized.");
+                            }
+                        }
+                    }
+                }
+            }
+            return barcodesFound;
+        }
+
+        public class UpnQrDecoder
+        {
+            public UpnQrData Decode(string qrText)
+            {
+                try
+                {
+                    var lines = qrText.Split(new[] { '\n' }, StringSplitOptions.None);
+
+                    // Helper to safely get a line
+                    string? GetLine(int index) => (lines.Length > index) ? lines[index] : null;
+
+                    return new UpnQrData
+                    {
+                        // Based on the fixed-line format you provided
+                        PayerName = GetLine(5),
+                        PayerAddress = GetLine(6),
+                        PayerCity = GetLine(7),
+                        Amount = GetLine(8),
+                        Purpose = GetLine(11),
+                        DueDate = GetLine(12),
+                        PayeeIBAN = GetLine(13),
+                        PayeeReference = GetLine(14),
+                        PayeeName = GetLine(15),
+                        PayeeAddress = GetLine(16),
+                        PayeeCity = GetLine(17)
+                    };
+                }
+                catch (Exception)
+                {
+                    // Handle or log the parsing error
+                    return new UpnQrData(); // Return empty object
+                }
+            }
         }
 
         private static string DetectAndDecode(byte[] bytes)

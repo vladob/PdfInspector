@@ -7,7 +7,7 @@ namespace PdfInspector.WinForms
     public class OverlayControl : Control
     {
         private readonly PdfRenderer _renderer;
-        private TemplateModel _template = new();
+        private PdfTemplate _template = new();
 
         // ===== New: Modes & active section =====
         public enum EditorMode { Sections, Elements }
@@ -18,13 +18,13 @@ namespace PdfInspector.WinForms
 
         // Selection
         private readonly HashSet<string> _selectionIds = new();
-        private RectEntity? _primary;
+        private Element? _primary;
 
         // Drag/resize state
         private HandleHit _activeHandle = HandleHit.None;
         private bool _dragging;
         private Point _dragStartScreen;
-        private Dictionary<string, RectEntity>? _geomSnapshot;
+        private Dictionary<string, Element>? _geomSnapshot;
 
         // UI
         private const int HandlePx = 8;
@@ -33,7 +33,7 @@ namespace PdfInspector.WinForms
         public enum Theme { Classic, Pastel, HighContrast }
         public Theme CurrentTheme { get; set; } = Theme.Classic;
 
-        public event Action<RectEntity?>? SelectionChanged; // null when multi or none
+        public event Action<Element?>? SelectionChanged; // null when multi or none
         public event Action? TemplateChanged;
 
         // Remember last edited/created section (for auto-activating)
@@ -103,15 +103,15 @@ namespace PdfInspector.WinForms
 
         public void SetDocument(PdfDocument doc) => Invalidate();
 
-        public void SetTemplate(TemplateModel template)
+        public void SetTemplate(PdfTemplate template)
         {
-            _template = template ?? new TemplateModel();
+            _template = template ?? new PdfTemplate();
             _selectionIds.Clear(); _primary = null;
             SelectionChanged?.Invoke(null);
             Invalidate();
         }
 
-        public IReadOnlyList<RectEntity> SelectedEntities
+        public IReadOnlyList<Element> SelectedEntities
         {
             get
             {
@@ -121,10 +121,10 @@ namespace PdfInspector.WinForms
         }
 
         // ===== Helpers for MainForm =====
-        public List<RectEntity> GetSectionsOnCurrentPage()
+        public List<Element> GetSectionsOnCurrentPage()
         {
             var page = _renderer.Page + 1;
-            var sec = _template.ForPage(page).Where(r => r.Type == RectType.Section).OrderBy(r => r.Name).ToList();
+            var sec = _template.ForPage(page).Where(r => r.Type == ElementType.Section).OrderBy(r => r.Name).ToList();
             return sec;
         }
 
@@ -151,7 +151,7 @@ namespace PdfInspector.WinForms
 
             if (Mode == EditorMode.Elements && ensureActiveSectionForElements)
             {
-                if (r.Type == RectType.Section)
+                if (r.Type == ElementType.Section)
                     SetActiveSection(r.Id);
                 else if (!string.IsNullOrEmpty(r.ParentId))
                     SetActiveSection(r.ParentId);
@@ -187,7 +187,7 @@ namespace PdfInspector.WinForms
             else if (e.Control && e.KeyCode == Keys.D)
             {
                 var master = MasterListForCurrentPage();
-                var copies = new List<RectEntity>();
+                var copies = new List<Element>();
                 foreach (var r in SelectedEntities)
                 {
                     var copy = CloneRect(r);
@@ -239,7 +239,7 @@ namespace PdfInspector.WinForms
             // Clicking an existing rect → select + start drag/resize
             if (hitRect != null)
             {
-                if (Mode == EditorMode.Sections && hitRect.Type == RectType.Section)
+                if (Mode == EditorMode.Sections && hitRect.Type == ElementType.Section)
                     _lastEditedSectionId = hitRect.Id;
 
                 if (!_selectionIds.Contains(hitRect.Id))
@@ -281,9 +281,9 @@ namespace PdfInspector.WinForms
                 }
             }
 
-            var newType = Mode == EditorMode.Sections ? RectType.Section : RectType.Placeholder;
+            var newType = Mode == EditorMode.Sections ? ElementType.Section : ElementType.Placeholder;
 
-            var rNew = new RectEntity
+            var rNew = new Element
             {
                 Left = pdfPt.Left,
                 Right = pdfPt.Left + 1,
@@ -294,7 +294,7 @@ namespace PdfInspector.WinForms
                 PageNumber = _renderer.Page + 1
             };
 
-            if (newType == RectType.Section)
+            if (newType == ElementType.Section)
             {
                 _lastEditedSectionId = rNew.Id;
             }
@@ -324,7 +324,7 @@ namespace PdfInspector.WinForms
             _activeHandle = HandleHit.SE;
             _dragging = true;
             _dragStartScreen = e.Location;
-            _geomSnapshot = new Dictionary<string, RectEntity> { [rNew.Id] = CloneRect(rNew) };
+            _geomSnapshot = new Dictionary<string, Element> { [rNew.Id] = CloneRect(rNew) };
 
             TemplateChanged?.Invoke();
             Invalidate();
@@ -435,7 +435,7 @@ namespace PdfInspector.WinForms
 
             if (Mode == EditorMode.Sections)
             {
-                foreach (var sec in all.Where(r => r.Type == RectType.Section))
+                foreach (var sec in all.Where(r => r.Type == ElementType.Section))
                 {
                     var selected = _selectionIds.Contains(sec.Id);
                     DrawEntity(e.Graphics, sec, selected, drawHandles: selected && _selectionIds.Count == 1);
@@ -445,7 +445,7 @@ namespace PdfInspector.WinForms
 
             // Elements mode
             // 1) Draw non-selectable section outlines
-            foreach (var sec in all.Where(r => r.Type == RectType.Section))
+            foreach (var sec in all.Where(r => r.Type == ElementType.Section))
             {
                 var rect = PdfToScreen(sec);
                 using var thin = new Pen(Color.Gray, 1f) { DashStyle = System.Drawing.Drawing2D.DashStyle.Dash };
@@ -457,7 +457,7 @@ namespace PdfInspector.WinForms
             // 2) Dim outside active section (if any)
             if (!string.IsNullOrEmpty(ActiveSectionId))
             {
-                var active = all.FirstOrDefault(x => x.Id == ActiveSectionId && x.Type == RectType.Section);
+                var active = all.FirstOrDefault(x => x.Id == ActiveSectionId && x.Type == ElementType.Section);
                 if (active != null)
                     DrawDimMaskOutside(e.Graphics, PdfToScreen(active));
             }
@@ -484,17 +484,17 @@ namespace PdfInspector.WinForms
             g.FillRectangle(mask, new Rectangle(inner.Right, inner.Top, pb.Right - inner.Right, inner.Height));
         }
 
-        private IEnumerable<RectEntity> PageElementsFiltered()
+        private IEnumerable<Element> PageElementsFiltered()
         {
             var page = _renderer.Page + 1;
             var all = _template.ForPage(page);
-            var elems = all.Where(r => r.Type != RectType.Section);
+            var elems = all.Where(r => r.Type != ElementType.Section);
             if (!string.IsNullOrEmpty(ActiveSectionId))
                 elems = elems.Where(r => r.ParentId == ActiveSectionId);
             return elems;
         }
 
-        private void DrawEntity(Graphics g, RectEntity r, bool selected, bool drawHandles)
+        private void DrawEntity(Graphics g, Element r, bool selected, bool drawHandles)
         {
             var rect = PdfToScreen(r);
             var (fillCol, strokePen) = ColorsFor(r.Type, selected);
@@ -507,22 +507,22 @@ namespace PdfInspector.WinForms
             if (drawHandles) DrawHandles(g, rect);
         }
 
-        private (Color fill, Pen stroke) ColorsFor(RectType t, bool selected)
+        private (Color fill, Pen stroke) ColorsFor(ElementType t, bool selected)
         {
             if (CurrentTheme == Theme.Pastel)
             {
                 return t switch
                 {
-                    RectType.Section => (Color.MediumPurple, new Pen(Color.MediumPurple, selected ? 2f : 1.5f)),
-                    RectType.Table => (Color.MediumTurquoise, new Pen(Color.MediumTurquoise, selected ? 2f : 1.5f)),
-                    RectType.Placeholder => (Color.ForestGreen, new Pen(Color.ForestGreen, selected ? 2f : 1.5f)),
-                    RectType.Value => (Color.DodgerBlue, new Pen(Color.DodgerBlue, selected ? 2f : 1.5f)),
-                    RectType.MultilineValue => (Color.SteelBlue, new Pen(Color.SteelBlue, selected ? 2f : 1.5f)),
-                    RectType.ColumnHeader => (Color.OrangeRed, new Pen(Color.OrangeRed, selected ? 2f : 1.5f)),
-                    RectType.Column => (Color.DarkOrange, new Pen(Color.DarkOrange, selected ? 2f : 1.5f)),
-                    RectType.MultilineColumn => (Color.Sienna, new Pen(Color.Sienna, selected ? 2f : 1.5f)),
-                    RectType.VerticalLine => (Color.ForestGreen, new Pen(Color.ForestGreen, selected ? 2f : 1.5f)),
-                    RectType.HorizontalLine => (Color.DodgerBlue, new Pen(Color.DodgerBlue, selected ? 2f : 1.5f)),
+                    ElementType.Section => (Color.MediumPurple, new Pen(Color.MediumPurple, selected ? 2f : 1.5f)),
+                    ElementType.Table => (Color.MediumTurquoise, new Pen(Color.MediumTurquoise, selected ? 2f : 1.5f)),
+                    ElementType.Placeholder => (Color.ForestGreen, new Pen(Color.ForestGreen, selected ? 2f : 1.5f)),
+                    ElementType.Value => (Color.DodgerBlue, new Pen(Color.DodgerBlue, selected ? 2f : 1.5f)),
+                    ElementType.MultilineValue => (Color.SteelBlue, new Pen(Color.SteelBlue, selected ? 2f : 1.5f)),
+                    ElementType.ColumnHeader => (Color.OrangeRed, new Pen(Color.OrangeRed, selected ? 2f : 1.5f)),
+                    ElementType.Column => (Color.DarkOrange, new Pen(Color.DarkOrange, selected ? 2f : 1.5f)),
+                    ElementType.MultilineColumn => (Color.Sienna, new Pen(Color.Sienna, selected ? 2f : 1.5f)),
+                    ElementType.VerticalLine => (Color.ForestGreen, new Pen(Color.ForestGreen, selected ? 2f : 1.5f)),
+                    ElementType.HorizontalLine => (Color.DodgerBlue, new Pen(Color.DodgerBlue, selected ? 2f : 1.5f)),
                     _ => (Color.Gray, Pens.Gray)
                 };
             }
@@ -532,16 +532,16 @@ namespace PdfInspector.WinForms
             // Classic
             return t switch
             {
-                RectType.Section => (Color.RoyalBlue, new Pen(Color.RoyalBlue, selected ? 2f : 1.5f)),
-                RectType.Table => (Color.MediumOrchid, new Pen(Color.MediumOrchid, selected ? 2f : 1.5f)),
-                RectType.Placeholder => (Color.LimeGreen, new Pen(Color.LimeGreen, selected ? 2f : 1.5f)),
-                RectType.Value => (Color.DeepSkyBlue, new Pen(Color.DeepSkyBlue, selected ? 2f : 1.5f)),
-                RectType.MultilineValue => (Color.SlateBlue, new Pen(Color.SlateBlue, selected ? 2f : 1.5f)),
-                RectType.ColumnHeader => (Color.OrangeRed, new Pen(Color.OrangeRed, selected ? 2f : 1.5f)),
-                RectType.Column => (Color.DarkOrange, new Pen(Color.DarkOrange, selected ? 2f : 1.5f)),
-                RectType.MultilineColumn => (Color.Chocolate, new Pen(Color.Chocolate, selected ? 2f : 1.5f)),
-                RectType.VerticalLine => (Color.LimeGreen, new Pen(Color.LimeGreen, selected ? 2f : 1.5f)),
-                RectType.HorizontalLine => (Color.DeepSkyBlue, new Pen(Color.DeepSkyBlue, selected ? 2f : 1.5f)),
+                ElementType.Section => (Color.RoyalBlue, new Pen(Color.RoyalBlue, selected ? 2f : 1.5f)),
+                ElementType.Table => (Color.MediumOrchid, new Pen(Color.MediumOrchid, selected ? 2f : 1.5f)),
+                ElementType.Placeholder => (Color.LimeGreen, new Pen(Color.LimeGreen, selected ? 2f : 1.5f)),
+                ElementType.Value => (Color.DeepSkyBlue, new Pen(Color.DeepSkyBlue, selected ? 2f : 1.5f)),
+                ElementType.MultilineValue => (Color.SlateBlue, new Pen(Color.SlateBlue, selected ? 2f : 1.5f)),
+                ElementType.ColumnHeader => (Color.OrangeRed, new Pen(Color.OrangeRed, selected ? 2f : 1.5f)),
+                ElementType.Column => (Color.DarkOrange, new Pen(Color.DarkOrange, selected ? 2f : 1.5f)),
+                ElementType.MultilineColumn => (Color.Chocolate, new Pen(Color.Chocolate, selected ? 2f : 1.5f)),
+                ElementType.VerticalLine => (Color.LimeGreen, new Pen(Color.LimeGreen, selected ? 2f : 1.5f)),
+                ElementType.HorizontalLine => (Color.DeepSkyBlue, new Pen(Color.DeepSkyBlue, selected ? 2f : 1.5f)),
                 _ => (Color.Gray, Pens.Gray)
             };
         }
@@ -556,14 +556,14 @@ namespace PdfInspector.WinForms
 
         private enum HandleHit { None, Move, N, S, E, W, NE, NW, SE, SW }
 
-        private (HandleHit hit, RectEntity? rect) HitTestFiltered(Point screenPt)
+        private (HandleHit hit, Element? rect) HitTestFiltered(Point screenPt)
         {
             var page = _renderer.Page + 1;
             var all = _template.ForPage(page);
 
-            IEnumerable<RectEntity> candidates;
+            IEnumerable<Element> candidates;
             if (Mode == EditorMode.Sections)
-                candidates = all.Where(r => r.Type == RectType.Section);
+                candidates = all.Where(r => r.Type == ElementType.Section);
             else
             {
                 candidates = PageElementsFiltered();
@@ -607,7 +607,7 @@ namespace PdfInspector.WinForms
             yield return new Point(r.Right, r.Bottom);              // SE
         }
 
-        private void ApplyGroupMove(Dictionary<string, RectEntity> snapshot, HashSet<string> ids, Point startScr, Point curScr)
+        private void ApplyGroupMove(Dictionary<string, Element> snapshot, HashSet<string> ids, Point startScr, Point curScr)
         {
             var pb = GetPageBoundsOnScreen();
             var pageSize = _renderer.Document!.PageSizes[_renderer.Page];
@@ -637,7 +637,7 @@ namespace PdfInspector.WinForms
             }
         }
 
-        private void ApplyDragResize(RectEntity target, RectEntity start, HandleHit handle, Point startScr, Point curScr)
+        private void ApplyDragResize(Element target, Element start, HandleHit handle, Point startScr, Point curScr)
         {
             var pb = GetPageBoundsOnScreen();
             var pageSize = _renderer.Document!.PageSizes[_renderer.Page];
@@ -678,8 +678,8 @@ namespace PdfInspector.WinForms
 
         }
 
-        private static RectEntity CloneRect(RectEntity r) =>
-            new RectEntity
+        private static Element CloneRect(Element r) =>
+            new Element
             {
                 Left = r.Left,
                 Right = r.Right,
@@ -688,7 +688,7 @@ namespace PdfInspector.WinForms
                 Name = r.Name,
                 Type = r.Type,
                 ParentId = r.ParentId,
-                Props = new RectProps
+                Props = new ElementProps
                 {
                     Justification = r.Props.Justification,
                     Regex = r.Props.Regex,
@@ -700,7 +700,7 @@ namespace PdfInspector.WinForms
 
         // ------------ Rounding, parenting, naming ----------------------------
 
-        private static void RoundToInt(RectEntity r)
+        private static void RoundToInt(Element r)
         {
             r.Left = (float)Math.Round(r.Left, 1);
             r.Right = (float)Math.Round(r.Right, 1);
@@ -709,21 +709,21 @@ namespace PdfInspector.WinForms
             // if (r.Props.Baseline.HasValue) r.Props.Baseline = (float)Math.Round(r.Props.Baseline.Value);
         }
 
-        private static void OffsetAndRound(RectEntity r, int dx, int dy)
+        private static void OffsetAndRound(Element r, int dx, int dy)
         {
             r.Left += dx; r.Right += dx;
             r.Top += dy; r.Bottom += dy;
             RoundToInt(r);
         }
 
-        private void EnsureUniqueNameScoped(List<RectEntity> pageList, RectEntity r)
+        private void EnsureUniqueNameScoped(List<Element> pageList, Element r)
         {
             // Sections: unique among sections on this page
-            if (r.Type == RectType.Section)
+            if (r.Type == ElementType.Section)
             {
                 string baseName = string.IsNullOrWhiteSpace(r.Name) ? "Section" : r.Name.Trim();
                 string candidate = baseName; int i = 1;
-                while (pageList.Any(x => !ReferenceEquals(x, r) && x.Type == RectType.Section &&
+                while (pageList.Any(x => !ReferenceEquals(x, r) && x.Type == ElementType.Section &&
                                          string.Equals(x.Name, candidate, StringComparison.OrdinalIgnoreCase)))
                     candidate = $"{baseName}_{++i}";
                 r.Name = candidate;
@@ -744,16 +744,16 @@ namespace PdfInspector.WinForms
             r.Name = candidate2;
         }
 
-        private void AutoAssignParents(RectEntity? only = null)
+        private void AutoAssignParents(Element? only = null)
         {
             var page = _renderer.Page + 1;
             var list = _template.ForPage(page);
 
             var containers = list
-                .Where(r => r.Type is RectType.Section or RectType.Table)
+                .Where(r => r.Type is ElementType.Section or ElementType.Table)
                 .ToList();
 
-            var targets = list.Where(r => r.Type != RectType.Section && r.Type != RectType.Table && r.ParentId is null).ToList();
+            var targets = list.Where(r => r.Type != ElementType.Section && r.Type != ElementType.Table && r.ParentId is null).ToList();
 
             foreach (var child in targets)
             {
@@ -772,7 +772,7 @@ namespace PdfInspector.WinForms
 
         // ------------ Mapping helpers (page bounds) --------------------------
 
-        private List<RectEntity> MasterListForCurrentPage()
+        private List<Element> MasterListForCurrentPage()
         {
             var page = _renderer.Page + 1;
             return _template.ForPage(page); // the actual backing list used by painting
@@ -842,7 +842,7 @@ namespace PdfInspector.WinForms
             return new PdfRect { Left = left, Top = top, Right = right, Bottom = bottom };
         }
 
-        private Rectangle PdfToScreen(RectEntity r)
+        private Rectangle PdfToScreen(Element r)
         {
             var pb = GetPageBoundsOnScreen();
             var pageSize = _renderer.Document!.PageSizes[_renderer.Page];
@@ -860,7 +860,7 @@ namespace PdfInspector.WinForms
             return Rectangle.FromLTRB(x1, y1, x2, y2);
         }
 
-        private void ClampToSection(RectEntity r, RectEntity sec)
+        private void ClampToSection(Element r, Element sec)
         {
             // clamp coordinates to be within the section bounds
             r.Left = Math.Max(sec.Left, Math.Min(r.Left, sec.Right));
@@ -875,19 +875,19 @@ namespace PdfInspector.WinForms
             r.Top = Math.Max(r.Bottom, r.Top);
         }
 
-        public List<RectEntity> GetAllOnCurrentPage()
+        public List<Element> GetAllOnCurrentPage()
         {
             var page = _renderer.Page + 1;
             return _template.ForPage(page);
         }
 
-        public RectEntity? GetSectionById(string id)
+        public Element? GetSectionById(string id)
         {
             var page = _renderer.Page + 1;
-            return _template.ForPage(page).FirstOrDefault(x => x.Id == id && x.Type == RectType.Section);
+            return _template.ForPage(page).FirstOrDefault(x => x.Id == id && x.Type == ElementType.Section);
         }
 
-        private RectEntity? GetActiveSection()
+        private Element? GetActiveSection()
         {
             if (string.IsNullOrEmpty(ActiveSectionId)) return null;
             return _template.FindById(ActiveSectionId!);

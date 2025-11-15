@@ -1,20 +1,46 @@
-﻿using PdfInspector.Domain.Model;
+﻿using Microsoft.VisualBasic.FileIO;
+using PdfInspector.Domain.Model;
+using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace PdfInspector.Domain
 {
-
-
+    [JsonSourceGenerationOptions(
+        WriteIndented = true,
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
+    )]
+    [JsonSerializable(typeof(PdfTemplate))]
+    [JsonSerializable(typeof(TemplatePage))]
+    [JsonSerializable(typeof(Element))]
+    [JsonSerializable(typeof(ElementType))]
+    [JsonSerializable(typeof(ExtractionType))]
+    [JsonSerializable(typeof(FieldType))]
+    [JsonSerializable(typeof(TemplateType))]
+    [JsonSerializable(typeof(InspectorBarcode))] // Changed from InspectorBarcode to match your Models.cs
+    [JsonSerializable(typeof(QrFakturaData))]
+    [JsonSerializable(typeof(PayBySquareData))]
+    [JsonSerializable(typeof(UpnQrData))]
+    [JsonSerializable(typeof(ElementProps))]
+    [JsonSerializable(typeof(IDictionary<string, string>))]
 
     public sealed class TemplatePreferredDto
     {
         public int MinimalHeightNewItem { get; set; }
         public int MinimalWidthNewItem { get; set; }
+        public IDictionary<string, string> AcroFormFields { get; set; } = new Dictionary<string, string>();
+        public Dictionary<string, PageDto> Pages { get; set; } = new();
+    }
 
-        // Pages: "1": [ SectionDto, SectionDto, ... ]
-        public Dictionary<string, List<SectionDto>> Pages { get; set; } = new();
+    public sealed class PageDto
+    {
+        public float Width { get; set; }
+        public float Height { get; set; }
+        public List<InspectorBarcode> Barcodes { get; set; } = new(); // Changed to Barcode
+        public List<SectionDto> Sections { get; set; } = new();
     }
 
     public sealed class SectionDto : RectBaseDto
@@ -32,9 +58,9 @@ namespace PdfInspector.Domain
         public float Bottom { get; set; }
         public string Id { get; set; } = Guid.NewGuid().ToString("N");
         public string Name { get; set; } = "";
-        public RectType Type { get; set; }   // enum as string via JsonStringEnumConverter
+        public ElementType Type { get; set; }
         public string? ParentId { get; set; }
-        public RectProps Props { get; set; } = new();
+        public ElementProps Props { get; set; } = new();
     }
 
     public static class TemplateSerializer
@@ -45,30 +71,37 @@ namespace PdfInspector.Domain
             PropertyNameCaseInsensitive = true,
             ReadCommentHandling = JsonCommentHandling.Skip,
             AllowTrailingCommas = true,
-            Converters = { new JsonStringEnumConverter() } // <— Type as strings
+            Converters = { new JsonStringEnumConverter() }
         };
 
         // ----- SAVE (TemplateModel -> Preferred hierarchical) -----
-        public static string ToPreferredJson(TemplateModel model)
+        public static string ToPreferredJson(PdfTemplate model)
         {
             var dto = new TemplatePreferredDto
             {
                 MinimalHeightNewItem = model.MinimalHeightNewItem,
                 MinimalWidthNewItem = model.MinimalWidthNewItem,
-                Pages = new Dictionary<string, List<SectionDto>>()
+                AcroFormFields = model.AcroFormFields,
+                Pages = new Dictionary<string, PageDto>()
             };
 
             foreach (var kv in model.Pages)
             {
                 var pageIndexStr = kv.Key.ToString();
                 var templatePage = kv.Value;
-                var rects = templatePage.Rectangles;
+                var rects = templatePage.Elements;
+
+                var pageDto = new PageDto
+                {
+                    Width = templatePage.Width,
+                    Height = templatePage.Height,
+                    Barcodes = templatePage.Barcodes,
+                    Sections = new List<SectionDto>()
+                };
 
                 // Sections on this page
-                var sections = rects.Where(r => r.Type == RectType.Section).ToList();
+                var sections = rects.Where(r => r.Type == ElementType.Section).ToList();
 
-                // Build SectionDto with children
-                var sectionDtos = new List<SectionDto>();
                 foreach (var s in sections)
                 {
                     var sec = new SectionDto
@@ -85,8 +118,9 @@ namespace PdfInspector.Domain
                     };
 
                     // Children = all non-section rects with ParentId == this section
-                    var kids = rects.Where(r => r.Type != RectType.Section && r.ParentId == s.Id)
+                    var kids = rects.Where(r => r.Type != ElementType.Section && r.ParentId == s.Id)
                                     .OrderBy(r => r.Type).ThenBy(r => r.Name);
+
                     foreach (var k in kids)
                     {
                         sec.Elements.Add(new ElementDto
@@ -103,42 +137,46 @@ namespace PdfInspector.Domain
                         });
                     }
 
-                    sectionDtos.Add(sec);
+                    // --- FIX: Add the populated section to the PageDto list ---
+                    pageDto.Sections.Add(sec);
                 }
 
-                // If you want to preserve orphans, uncomment to add a synthetic "(Orphans)" section:
-                // var orphans = rects.Where(r => r.Type != RectType.Section && r.ParentId == null).ToList();
-                // if (orphans.Count > 0) { ... create SectionDto Name="(Orphans)" ... }
-
-                dto.Pages[pageIndexStr] = sectionDtos;
+                dto.Pages[pageIndexStr] = pageDto;
             }
 
             return JsonSerializer.Serialize(dto, JsonOpts);
         }
 
         // ----- LOAD (Preferred hierarchical -> TemplateModel) -----
-        public static TemplateModel FromPreferredJson(string json)
+        public static PdfTemplate FromPreferredJson(string json)
         {
             var dto = JsonSerializer.Deserialize<TemplatePreferredDto>(json, JsonOpts)
                       ?? new TemplatePreferredDto();
 
-            var model = new TemplateModel
+            var model = new PdfTemplate
             {
                 MinimalHeightNewItem = dto.MinimalHeightNewItem,
-                MinimalWidthNewItem = dto.MinimalWidthNewItem
+                MinimalWidthNewItem = dto.MinimalWidthNewItem,
+                AcroFormFields = dto.AcroFormFields
             };
 
             foreach (var kv in dto.Pages)
             {
                 if (!int.TryParse(kv.Key, out var page)) continue;
-                var sections = kv.Value ?? new List<SectionDto>();
+                var pageDto = kv.Value;
+                var sections = pageDto.Sections ?? new List<SectionDto>();
 
-                var list = model.ForPage(page);
+                var templatePage = model.GetPage(page); // Ensure this method exists in your PdfTemplate
+                templatePage.Width = pageDto.Width;
+                templatePage.Height = pageDto.Height;
+                templatePage.Barcodes = pageDto.Barcodes;
+
+                var list = templatePage.Elements;
 
                 // Sections first
                 foreach (var s in sections)
                 {
-                    var sec = new RectEntity
+                    var sec = new Element
                     {
                         Left = s.Left,
                         Top = s.Top,
@@ -146,7 +184,7 @@ namespace PdfInspector.Domain
                         Bottom = s.Bottom,
                         Id = string.IsNullOrWhiteSpace(s.Id) ? Guid.NewGuid().ToString("N") : s.Id,
                         Name = s.Name,
-                        Type = RectType.Section,
+                        Type = ElementType.Section,
                         ParentId = null,
                         Props = s.Props
                     };
@@ -158,7 +196,7 @@ namespace PdfInspector.Domain
                 {
                     foreach (var k in s.Elements ?? Enumerable.Empty<ElementDto>())
                     {
-                        var child = new RectEntity
+                        var child = new Element
                         {
                             Left = k.Left,
                             Top = k.Top,
@@ -177,28 +215,28 @@ namespace PdfInspector.Domain
             return model;
         }
 
-        // ----- AUTO LOAD: detect Current vs Preferred -----
-        public static TemplateModel LoadAuto(string json)
+        public static PdfTemplate LoadAuto(string json)
         {
-            // Heuristic: if any section object contains "Elements" array → Preferred
-            if (json.IndexOf("\"Elements\"", StringComparison.OrdinalIgnoreCase) >= 0)
+            // Heuristic: check for new hierarchy keywords
+            if (json.IndexOf("\"acroFormFields\"", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                json.IndexOf("\"barcodes\"", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                json.IndexOf("\"sections\"", StringComparison.OrdinalIgnoreCase) >= 0)
             {
                 return FromPreferredJson(json);
             }
             try
             {
-                var flat = JsonSerializer.Deserialize<TemplateModel>(json, new JsonSerializerOptions
+                var flat = JsonSerializer.Deserialize<PdfTemplate>(json, new JsonSerializerOptions
                 {
                     PropertyNameCaseInsensitive = true,
                     ReadCommentHandling = JsonCommentHandling.Skip,
                     AllowTrailingCommas = true
                 });
-                return flat ?? new TemplateModel();
+                return flat ?? new PdfTemplate();
             }
             catch
             {
-                // Final fallback
-                return new TemplateModel();
+                return new PdfTemplate();
             }
         }
     }
