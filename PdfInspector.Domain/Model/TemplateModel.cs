@@ -1,4 +1,6 @@
-﻿namespace PdfInspector.Domain.Model
+﻿using System.Text.Json.Serialization;
+
+namespace PdfInspector.Domain.Model
 {
     public class TemplatePage
     {
@@ -8,6 +10,10 @@
 
         public System.Drawing.SizeF Size;
         public List<RectEntity> Rectangles { get; set; } = new();
+
+        [JsonPropertyName("barcodes")]
+        public List<Barcode> Barcodes { get; set; } = new List<Barcode>();
+
     }
 
     public class TemplateModel
@@ -53,6 +59,10 @@
 
         public IEnumerable<RectEntity> UserSectionsForPage(int page)
             => ForPage(page).Where(e => !e.IsSystemContainer);
+
+        [JsonPropertyName("acroFormFields")]
+        public IDictionary<string, string> AcroFormFields { get; set; } = new Dictionary<string, string>();
+
     }
 
     public enum RectType

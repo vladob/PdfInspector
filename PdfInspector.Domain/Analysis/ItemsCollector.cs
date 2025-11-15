@@ -158,6 +158,17 @@ namespace PdfInspector.Domain.Analysis
                 i.Retrieval == RetrievalKind.LineH ||
                 i.Retrieval == RetrievalKind.LineV);
 
+            var systemSections = pageItems
+                .Where(r => r.Type == RectType.Section && r.IsSystemContainer)
+                .ToList();
+
+            foreach(var section in systemSections)
+            {
+                if (pageItems.Count(r => r.ParentId == section.Id) == 0)
+                {
+                    pageItems.Remove(section);
+                }
+            }
             string result = $"Found {consolidated.Count} new lines.";
             return result;
         }
@@ -226,6 +237,8 @@ namespace PdfInspector.Domain.Analysis
             return result;
 
         }
+
+
 
         private IEnumerable<RectEntity> MergeAligned(List<RectEntity> lines, bool isHorizontal, int pageNumber)
         {

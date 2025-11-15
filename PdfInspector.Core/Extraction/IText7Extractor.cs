@@ -1,13 +1,19 @@
-﻿using iText.Commons.Datastructures;
+﻿using iText.Bouncycastle;
+using iText.Commons.Datastructures;
 using iText.Forms;
+using iText.Forms.Fields;
+using iText.Forms.Xfa;
 using iText.Kernel.Pdf;
 using iText.Kernel.Pdf.Canvas.Parser;
 using iText.Kernel.Pdf.Canvas.Parser.Data;
 using iText.Kernel.Pdf.Canvas.Parser.Listener;
 using iText.Kernel.Pdf.Xobject;
+using iText.StyledXmlParser.Jsoup.Nodes;
 using PdfInspector.Core.Parsing;
 using PdfInspector.Domain.Model;
+using SkiaSharp;
 using System.Data.SqlTypes;
+using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
@@ -15,10 +21,8 @@ using System.Runtime.InteropServices;
 using System.Runtime.Serialization.Formatters;
 using System.Text;
 using System.Xml.Linq;
-using ZXing;
-using ZXing.Common;
-using ZXing.QrCode;
-using ZXing.Windows.Compatibility;
+using ZXingCpp;
+
 
 
 namespace PdfInspector.Core.Extraction
@@ -29,70 +33,88 @@ namespace PdfInspector.Core.Extraction
     /// </summary>
     public sealed class IText7Extractor : IPdfGeometryExtractor
     {
-        /*
-        /// <summary>
-        /// Capture vector paths (stroke/fill) with PathCaptureListener.
-        /// Coordinates are in PDF points, page space.
-        /// </summary>
-        public static List<PathShape> NotUsed_GetPaths(string pdfPath, int? page = null)
+        public IDictionary<string, string> GetFormFields(string pdfPath)
         {
-            var shapes = new List<PathShape>();
-
-            using var reader = new PdfReader(pdfPath);
-            using var pdf = new PdfDocument(reader);
-
-            if (page.HasValue)
+            using var pdf = new PdfDocument(new PdfReader(pdfPath));
+            var form = PdfFormCreator.GetAcroForm(pdf, false);
+            if (form != null)
             {
-                int p = page.Value; // 1-based
-                var listener = new PathCaptureListener();
-                var proc = new PdfCanvasProcessor(listener);
-                proc.ProcessPageContent(pdf.GetPage(p));
-
-                shapes.AddRange(listener.Shapes);
+                return form.GetAllFormFields().ToDictionary(
+                    kvp => kvp.Key,
+                    kvp => kvp.Value.GetValueAsString()
+                );
             }
-            else
-            {
-                int total = pdf.GetNumberOfPages();
-                for (int p = 1; p <= total; p++)
-                {
-                    var listener = new PathCaptureListener();
-                    var proc = new PdfCanvasProcessor(listener);
-                    proc.ProcessPageContent(pdf.GetPage(p));
-                    shapes.AddRange(listener.Shapes);
-                }
-            }
-
-            // Make sure the Page number is set (if your listener didn’t already do it)
-            for (int i = 0; i < shapes.Count; i++)
-            {
-                if (shapes[i].Page == 0)
-                {
-                    // If you need to tag page numbers, you can do so in the listener itself.
-                    // Left here as a reminder: set Page inside PathCaptureListener during capture.
-                }
-            }
-
-            return shapes;
+            return new Dictionary<string, string>();
         }
-*/        
+
         public IReadOnlyList<TextSpan> GetTextSpans(string pdfPath, int? page = null)
         {
             var result = new List<TextSpan>();
-
-            //var props = new ReaderProperties().SetPassword(Encoding.UTF8.GetBytes("password"));
-            //using var pdf = new PdfDocument(new PdfReader(pdfPath, props));
-
+            PdfReader pdfReader = new(pdfPath);
+            PdfDocument pdfDocument = new(pdfReader);
             using var pdf = new PdfDocument(new PdfReader(pdfPath));
             var processor = new PdfCanvasProcessor(new TextListener(result));
             PdfCatalog catalog = pdf.GetCatalog();
-            var pdfdInfo = pdf.GetDocumentInfo();
-            var x  = pdf.GetFingerPrint();
-            var y = pdf.GetNumberOfPdfObjects();
-            var z = catalog.GetPdfObject().GetIndirectReference();
-            var w = pdf.GetOutlines(false);
-            var v = pdf.GetStructTreeRoot();
-            //var u = pdf.GetTagStructureContext();
-            var metadata = pdf.GetXmpMetadata();
+            var collection = catalog.GetCollection();
+            var acroForm = catalog.GetPdfObject().GetAsDictionary(PdfName.AcroForm);
+
+            var metadata2 = pdf.GetXmpMetadata();
+
+            /*
+            PdfAcroForm form = PdfFormCreator.GetAcroForm(pdf,false);
+
+            //PdfAcroForm form = pdf.GetCatalog().GetAcroForm(false);
+
+            if (form != null)
+            {
+                Console.WriteLine("--- AcroForm Data Found! ---");
+
+                // 2. Get the dictionary of all fields
+                //IDictionary<string, PdfFormField> fields = form.GetAllFormFields();
+                var xfaForm = form.GetXfaForm();
+		        var node = xfaForm.GetDatasetsNode();
+
+                var xmlDocument = xfaForm.GetDomDocument();
+
+                var fields = form.GetAllFormFields();
+                var fields2 = form.GetXFAResource();
+                var fields3 = form.GetAllFormFieldsAndAnnotations();
+
+                IDictionary<string, string> acroFormDictionary = new Dictionary<string, string>();
+
+                acroFormDictionary = fields.ToDictionary(
+                    kvp => kvp.Key,
+                    kvp => kvp.Value.GetValueAsString()
+                );
+
+                // 3. Loop through each field
+                foreach (var kvp in fields)
+                {
+                    string fieldName = kvp.Key;
+                    PdfFormField field = kvp.Value;
+
+                    // 4. Get the field's value
+                    string fieldValue = field.GetValueAsString();
+
+                    Console.WriteLine($"Field Name: {fieldName}");
+                    Console.WriteLine($"Field Value: {fieldValue}");
+                    Console.WriteLine("-------------------------");
+
+                    // Now you can map this to your JSON template, e.g.:
+                    // if (fieldName.Equals("IBAN", StringComparison.OrdinalIgnoreCase))
+                    // {
+                    //    template.Iban = fieldValue;
+                    // }
+                }
+            }
+            else
+            {
+                Console.WriteLine("This PDF does not contain AcroForm data.");
+            }
+            */
+
+            var tree = pdf.GetCatalog().GetNameTree(PdfName.EmbeddedFiles);
+            var entries = tree?.GetNames();
 
             Dictionary<int, string> pdfObjects = new Dictionary<int, string>();
 
@@ -113,7 +135,6 @@ namespace PdfInspector.Core.Extraction
             }
 
             var isdocstreem = GetEmbeddedIsdoc(pdfPath);
-
             var acroFormData = GetAcroForm(pdf);
 
             if (page is int one)
@@ -208,79 +229,94 @@ namespace PdfInspector.Core.Extraction
         public string GetQrCodeData(Bitmap image) //, string debugPath)
         {
             string resultText = string.Empty;
-            if (image != null)
+            if (image == null)
             {
-/*
-                //image.Save("f:\\Projects\\DecodePdf\\Debug\\Test_Original.png", ImageFormat.Png);
+                return string.Empty;
+            }
 
-                // --- SOLUTION: LAUNDER THE IMAGE WITH A NEW BORDER ---
+            // --- This block is the fix ---
+            // 1. Save the System.Drawing.Bitmap to a MemoryStream
+            SKBitmap skBitmap;
+            using (var stream = new MemoryStream())
+            {
+                // Save in a standard format, e.g., Png
+                image.Save(stream, System.Drawing.Imaging.ImageFormat.Png);
+                stream.Position = 0; // Rewind the stream
 
-                // 1. Define a border size
-                int border = 20; // 20 pixels is usually more than enough
+                // 2. Decode the stream using SkiaSharp
+                skBitmap = SKBitmap.Decode(stream);
+            }
+            // --- End of fix ---
 
-                // 2. Create a new, larger bitmap, filled with white.
-                //    We also enforce the 32bppArgb format for maximum compatibility.
-                Bitmap borderedImage = new Bitmap(
-                    image.Width + border * 2,
-                    image.Height + border * 2,
-                    System.Drawing.Imaging.PixelFormat.Format32bppArgb
-                );
+            if (skBitmap == null)
+            {
+                // SKBitmap.Decode failed
+                return string.Empty;
+            }
 
-                // 3. Draw the original image onto the center of the new white canvas
-                using (Graphics g = Graphics.FromImage(borderedImage))
+            // Now, use the skBitmap to follow the ZXingCpp demo
+            using (skBitmap)
+            {
+                // 3. Convert to 8-bit Grayscale as recommended by the demo
+                //    This prepares it for the ImageFormat.Lum
+                using (var img = skBitmap.Copy(SKColorType.Gray8))
                 {
-                    g.Clear(Color.White); // Fill with white
-                    g.DrawImage(image, new Rectangle(border, border, image.Width, image.Height));
-                }
+                    if (img == null) return string.Empty; // Copy failed
 
-                // Save for debugging, you'll see the new border
-                //borderedImage.Save("f:\\Projects\\DecodePdf\\Debug\\Test_Bordered.png", ImageFormat.Png);
-*/
+                    // 4. Create the ImageView for ZXingCpp
+                    var iv = new ImageView(img.GetPixels(), img.Info.Width, img.Info.Height, ZXingCpp.ImageFormat.Lum);
 
-                using (image)
-                {
-                    var barcodeReader = new BarcodeReader
+                    // 5. Set up the BarcodeReader
+                    var barcodeReader = new ZXingCpp.BarcodeReader()
                     {
-                        AutoRotate = true,
-                        Options =
-                            {
-                                TryHarder = true,
-                                TryInverted = true,
-                                PossibleFormats = new[] { BarcodeFormat.QR_CODE }
-                            }
+                        Formats = BarcodeFormats.Any,
+                        TryInvert = true
                     };
 
-                    var result = barcodeReader.Decode(image);
+                    // 6. Read the barcodes. 'From' returns a List<Barcode>.
+                    var results = barcodeReader.From(iv);
 
-                    if (result != null)
+                    if (results != null && results.Length > 0)
                     {
-                        PayBySquareDecoder decoder = new PayBySquareDecoder();
-                        var qrCodeData = decoder.Decode(result.Text);
-                        // Do something with the decoded QR code data
+                        Debug.Print($"Found {results.Length} barcodes.");
+                        string? qrText = results[0].Text;
 
-                        resultText = result.Text; // Return the data
+                        // --- 1. Check for QR Faktura (Czech) ---
+                        if (qrText.StartsWith("SID*"))
+                        {
+                            Console.WriteLine("Format identified: QR Faktura (CZ)");
+
+                            var decoder = new QrFakturaDecoder();
+                            var fakturaData = decoder.Decode(qrText);
+
+                            Console.WriteLine($"Successfully decoded QR Faktura. Invoice ID: {fakturaData.ID}");
+                        }
+                        // --- 2. Check for "bysquare" (Slovak) ---
+                        else if (qrText.StartsWith("000"))
+                        {
+                            Console.WriteLine("Format identified: bysquare (PAY or variant)");
+
+                            try
+                            {
+                                var decoder = new PayBySquareDecoder();
+                                var payData = decoder.Decode(qrText);
+
+                                Console.WriteLine($"Successfully decoded bysquare. IBAN: {payData.IBAN}");
+                            }
+                            catch (Exception ex)
+                            {
+                                Console.WriteLine($"Failed to decode bysquare string: {ex.Message}");
+                            }
+                        }
+                        // --- 3. Fallback ---
+                        else
+                        {
+                            Console.WriteLine("QR code scanned, but format is not recognized.");
+                        }
                     }
                 }
             }
             return resultText;
-        }
-
-
-        private Bitmap CloneTo32bppArgbOld(Bitmap bmpIn)
-        {
-            // Create a new bitmap with the good, standard format
-            Bitmap bmpOut = new Bitmap(bmpIn.Width, bmpIn.Height, PixelFormat.Format32bppArgb);
-
-            // Draw the problematic bitmap onto the new one
-            using (Graphics g = Graphics.FromImage(bmpOut))
-            {
-                g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-                g.PixelOffsetMode = PixelOffsetMode.HighQuality;
-                g.CompositingQuality = CompositingQuality.HighQuality;
-
-                g.DrawImage(bmpIn, 0, 0, bmpIn.Width, bmpIn.Height);
-            }
-            return bmpOut;
         }
 
         private static string DetectAndDecode(byte[] bytes)

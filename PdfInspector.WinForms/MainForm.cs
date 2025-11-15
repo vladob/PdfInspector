@@ -585,10 +585,15 @@ namespace PdfInspector.WinForms
                     var watch = System.Diagnostics.Stopwatch.StartNew();
                     var spans = _extractor.GetTextSpans(currentPdfPath, renderer.Page + 1);
                     var shapes = PathCaptureProcessor.CaptureAll(currentPdfPath, renderer.Page + 1);
+                    template.AcroFormFields = _extractor.GetFormFields(currentPdfPath);
+                    
+
                     message = finder.GetTexts((List<TextSpan>)spans) + System.Environment.NewLine;
                     message += finder.GetShapes(shapes) + System.Environment.NewLine;
                     message += finder.ConsolidateLines() + System.Environment.NewLine;
                     message += finder.FindRectangles() + System.Environment.NewLine;
+
+
                     watch.Stop();
                     var elapsedMs = watch.ElapsedMilliseconds;
                     message += $"Execution time {elapsedMs} ms";

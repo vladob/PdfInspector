@@ -1,10 +1,12 @@
 ﻿using PdfInspector.Domain.Model;
+using System.IO;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace PdfInspector.Domain
 {
-    // === DTOs for Preferred (hierarchical) format ===
+
+
 
     public sealed class TemplatePreferredDto
     {

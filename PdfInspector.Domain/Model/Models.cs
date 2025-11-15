@@ -50,6 +50,7 @@ namespace PdfInspector.Domain.Model
         Rect,       // re
         Unknown
     }
+
     public record PathSegment(
         PathOperation Op,
         float X1, float Y1,
@@ -173,13 +174,10 @@ namespace PdfInspector.Domain.Model
         public override string ToString() =>
             $"{Type} '{Name}' (Page {PageNumber}) [{Left}, {Bottom}, {Right}, {Top}]";
 
-
         // Helpers
         public bool Contains(RectEntity child) =>
             child.Left >= Left && child.Right <= Right &&
             child.Bottom >= Bottom && child.Top <= Top;
-
-
     }
 
     [TypeConverter(typeof(ExpandableObjectConverter))]   // <= add this
@@ -244,4 +242,135 @@ namespace PdfInspector.Domain.Model
         public string? BIC { get; init; }
     }
 
+    /// <summary>
+    /// Holds the decoded data from a QR Faktura (SID* or SQF*) string.
+    /// </summary>
+    public record QrFakturaData
+    {
+        /// <summary>
+        /// Specification Identifier (e.g., "SID" for Czech, "SQF" for Slovak).
+        /// </summary>
+        public string? SID { get; init; }
+
+        /// <summary>
+        /// Specification version (e.g., "1.0").
+        /// </summary>
+        public string? Version { get; init; }
+
+        /// <summary>
+        /// Jednoznačný identifikátor dokladu (Invoice ID).
+        /// </summary>
+        public string? ID { get; init; }
+
+        /// <summary>
+        /// Dátum vystavenia dokladu (Date of Issue).
+        /// </summary>
+        public string? DD { get; init; }
+
+        /// <summary>
+        /// Celková čiastka k úhrade (Total Amount Due).
+        /// </summary>
+        public string? AM { get; init; }
+
+        /// <summary>
+        /// Textový popis fakturácie (Message/Description).
+        /// </summary>
+        public string? MSG { get; init; }
+
+        /// <summary>
+        /// Číslo objednávky (Order Number).
+        /// </summary>
+        public string? ON { get; init; }
+
+        /// <summary>
+        /// Variabilný symbol (Variable Symbol).
+        /// </summary>
+        public string? VS { get; init; }
+
+        /// <summary>
+        /// DIČ vystavovateľa (Issuer's Tax ID).
+        /// </summary>
+        public string? VII { get; init; }
+
+        /// <summary>
+        /// IČO vystavovateľa (Issuer's Business ID).
+        /// </summary>
+        public string? INI { get; init; }
+
+        /// <summary>
+        /// DIČ príjemcu (Recipient's Tax ID).
+        /// </summary>
+        public string? VIR { get; init; }
+
+        /// <summary>
+        /// IČO príjemcu (Recipient's Business ID).
+        /// </summary>
+        public string? INR { get; init; }
+
+        /// <summary>
+        /// Dátum uskutočnenia zdaniteľného plnenia (Date of Taxable Supply).
+        /// </summary>
+        public string? DUZP { get; init; }
+
+        /// <summary>
+        /// Datum povinnosti přiznat daň (Date of Tax Liability - from CZ spec).
+        /// </summary>
+        public string? DPPD { get; init; }
+
+        /// <summary>
+        /// Dátum splatnosti (Due Date).
+        /// </summary>
+        public string? DT { get; init; }
+
+        /// <summary>
+        /// Čiastka základu dane v základnej daňovej sadzbe (Base amount for main tax rate).
+        /// </summary>
+        public string? TB0 { get; init; }
+
+        /// <summary>
+        /// Čiastka dane v základnej daňovej sadzbe (Tax amount for main tax rate).
+        /// </summary>
+        public string? T0 { get; init; }
+
+        /// <summary>
+        /// Mena (Currency Code, e.g., "EUR" or "CZK").
+        /// </summary>
+        public string? CC { get; init; }
+
+        /// <summary>
+        /// Software, který doklad vytvořil (Creating Software ID - from CZ spec).
+        /// </summary>
+        public string? XSW { get; init; }
+
+        /// <summary>
+        /// A dictionary to hold any other fields not explicitly defined in the record.
+        /// </summary>
+        public IReadOnlyDictionary<string, string>? ExtraFields { get; init; }
+    }
+
+    /// <summary>
+    /// Represents a single scanned barcode, its raw text, 
+    /// and its decoded, structured data.
+    /// </summary>
+    public record Barcode
+    {
+        /// <summary>
+        /// The identified type of the barcode (e.g., "QrFaktura", "PayBySquare").
+        /// </summary>
+        [JsonPropertyName("barcodetype")]
+        public required string BarcodeType { get; init; }
+
+        /// <summary>
+        /// The raw, unparsed text captured from the scanner.
+        /// </summary>
+        [JsonPropertyName("capturedText")]
+        public required string CapturedText { get; init; }
+
+        /// <summary>
+        /// The fully parsed, structured data object (e.g., QrFakturaData)
+        /// or null if not recognized.
+        /// </summary>
+        [JsonPropertyName("decoded")]
+        public object? Decoded { get; init; }
+    }
 }
