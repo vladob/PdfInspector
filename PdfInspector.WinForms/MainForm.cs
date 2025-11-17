@@ -4,6 +4,7 @@ using PdfInspector.Domain.Analysis;
 using PdfInspector.Domain.Model;
 using PdfiumViewer;
 using System.Data;
+using System.Reflection.Emit;
 using System.Windows.Forms;
 using PdfDocument = PdfiumViewer.PdfDocument;
 
@@ -11,8 +12,7 @@ namespace PdfInspector.WinForms
 {
     public partial class MainForm : Form
     {
-        private static readonly IText7Extractor text7Extractor = new();
-        private readonly IText7Extractor _extractor = text7Extractor;
+        // private IText7Extractor text7Extractor = new IText7Extractor();
         private string currentPdfPath;
         private PdfRenderer renderer;
         private OverlayControl overlay;
@@ -384,7 +384,7 @@ namespace PdfInspector.WinForms
 
         private void RebuildOutlineTree(string? selectId = null, bool ensureVisible = false)
         {
-            if (treeOutline == null) return;
+            if (treeOutline == null || template == null) return;
 
             // Capture state before rebuild
             var expanded = CaptureExpandedNodeKeys(treeOutline);
@@ -393,6 +393,53 @@ namespace PdfInspector.WinForms
 
             treeOutline.BeginUpdate();
             treeOutline.Nodes.Clear();
+
+            if (template.AcroFormFields.Any())
+            {
+                /*
+                var acroNode = new TreeNode("AcroForm Fields");
+                acroNode.Tag = template.AcroFormFields; // Tag is the dictionary
+                acroNode.Name = "AcroFormNode";
+                acroNode.ImageIndex = 2; // Use an appropriate icon
+                acroNode.SelectedImageIndex = 2;
+                treeOutline.Nodes.Add(acroNode);
+                */
+                var acroNode = new TreeNode("AcroForm Fields");
+
+                // --- THIS IS THE FIX ---
+                // Wrap the dictionary in our new adapter
+                acroNode.Tag = new DictionaryPropertyGridAdapter(template.AcroFormFields);
+                // --- END FIX ---
+
+                acroNode.Name = "AcroFormNode";
+                acroNode.ImageIndex = 2;
+                acroNode.SelectedImageIndex = 2;
+                treeOutline.Nodes.Add(acroNode);
+            }
+
+            var currentPage = template.GetPage(renderer.Page + 1);
+            if (currentPage.Barcodes.Any())
+            {
+                var barcodesRootNode = new TreeNode("Barcodes");
+                barcodesRootNode.Name = "BarcodesNode";
+                barcodesRootNode.ImageIndex = 3; // Use a new icon
+                barcodesRootNode.SelectedImageIndex = 3;
+
+                foreach (var barcode in currentPage.Barcodes)
+                {
+                    // Add a sub-node for each barcode
+                    var barcodeNode = new TreeNode($"QR: {barcode.BarcodeType}");
+
+                    // Tag the node with the *decoded object* for the PropertyGrid
+                    barcodeNode.Tag = barcode.Decoded;
+                    barcodeNode.Name = barcode.CapturedText; // Use raw text as key
+                    barcodeNode.ImageIndex = 3;
+                    barcodeNode.SelectedImageIndex = 3;
+                    barcodesRootNode.Nodes.Add(barcodeNode);
+                }
+                treeOutline.Nodes.Add(barcodesRootNode);
+            }
+
 
             var all = overlay.GetAllOnCurrentPage();
 
@@ -441,6 +488,11 @@ namespace PdfInspector.WinForms
                     while (p != null) { p.Expand(); p = p.Parent; }
                     SelectChild(e => e.Id == prevSelectedId);
                 }
+            }
+
+            if (nodeToSelect == null && !string.IsNullOrEmpty(prevTopKey))
+            {
+                nodeToSelect = FindNode(treeOutline, n => n.Name == prevTopKey);
             }
 
             // Select node
@@ -522,9 +574,25 @@ namespace PdfInspector.WinForms
 
         private void AtAfterSelect(object sender, TreeViewEventArgs e)
         {
-            if (e.Node?.Tag is Element r)
+            if (e.Node?.Tag == null)
+            {
+                props.SelectedObject = null;
+                return;
+            }
+
+            var tag = e.Node.Tag;
+
+            // Case 1: The node is an Element (your existing logic)
+            if (tag is Element r)
             {
                 SelectItemInList(r);
+            }
+            // Case 2: The node is the AcroForm dictionary or a Decoded Barcode object
+            // (This includes IDictionary<string, string>, QrFakturaData, PayBySquareData, etc.)
+            else
+            {
+                // Just show the object directly in the PropertyGrid
+                props.SelectedObject = tag;
             }
         }
 
@@ -560,12 +628,16 @@ namespace PdfInspector.WinForms
 
             if (doc != null)
             {
+                //IText7Extractor text7Extractor = new IText7Extractor(currentPdfPath);
                 var finder = new ItemsCollector(template, renderer.Page + 1);
-
+/*
                 if (sender == miPreloadTextsFromPdf)
                 {
-                    var spans = _extractor.GetTextSpans(currentPdfPath, renderer.Page + 1);
-                    message = finder.GetTexts((List<TextSpan>)spans);
+                    using (var text7Extractor = new IText7Extractor(currentPdfPath))
+                    {
+                        var spans = text7Extractor.GetTextSpans(renderer.Page + 1);
+                        message = finder.GetTexts((List<TextSpan>)spans);
+                    }
                 }
                 else if (sender == miPreloadShapesFromPdf)
                 {
@@ -580,25 +652,38 @@ namespace PdfInspector.WinForms
                 {
                     message = finder.FindRectangles();
                 }
-                else if (sender == miPreloadAll)
+*/
+                if (sender == miPreloadAll)
                 {
                     var watch = System.Diagnostics.Stopwatch.StartNew();
-                    var spans = _extractor.GetTextSpans(currentPdfPath, renderer.Page + 1);
-                    var shapes = PathCaptureProcessor.CaptureAll(currentPdfPath, renderer.Page + 1);
-                    template.AcroFormFields = _extractor.GetFormFields(currentPdfPath);
-                    var qrCodes = _extractor.GetQrCodesData(currentPdfPath, renderer.Page + 1);
-                    template.GetPage(renderer.Page + 1).Barcodes = qrCodes;
 
-                    message = finder.GetTexts((List<TextSpan>)spans) + System.Environment.NewLine;
-                    message += finder.GetShapes(shapes) + System.Environment.NewLine;
-                    message += finder.ConsolidateLines() + System.Environment.NewLine;
-                    message += finder.FindRectangles() + System.Environment.NewLine;
+                    using (IText7Extractor text7Extractor = new(currentPdfPath))
+                    {
+                        text7Extractor.GetQrCodesData();
 
+                        var isdoc = text7Extractor.GetEmbeddedIsdoc();
+                        template.AcroFormFields = text7Extractor.GetAcroFormFields();
+                        var pdf = text7Extractor.pdf;
+
+                        //text7Extractor.ExtractAllBarcodes(template);
+
+                        for (int page = 1; page <= text7Extractor.pdf.GetNumberOfPages(); page++)
+                        {
+                            var spans = text7Extractor.GetTextSpans(page);
+                            message = finder.GetTexts((List<TextSpan>)spans, page) + System.Environment.NewLine;
+                            var shapes = PathCaptureProcessor.CaptureAll(currentPdfPath, page);
+                            message = finder.GetShapes(shapes, page) + System.Environment.NewLine;
+                            text7Extractor.ExtractAllBarcodesFromPage(template, page);
+                            finder.ConsolidateLines(page);
+                            finder.FindRectangles(page);
+
+                            //template.GetPage(page).Barcodes = text7Extractor.GetQrCodesData(page);
+                        }
+                    }
 
                     watch.Stop();
                     var elapsedMs = watch.ElapsedMilliseconds;
                     message += $"Execution time {elapsedMs} ms";
-
                 }
                 RebuildOutlineTree(null, true);
                 overlay.Invalidate();
@@ -609,16 +694,6 @@ namespace PdfInspector.WinForms
             }
 
             UiHelpers.ShowMessageBoxCentered(this, message, "PdfInspector");
-        }
-
-        private void miDecodeQRFromFile_Click(object sender, EventArgs e)
-        {
-            using var ofd = new OpenFileDialog { Filter = "All files|*.*" };
-            if (ofd.ShowDialog() != DialogResult.OK) return;
-
-            Bitmap i = (Bitmap)Image.FromFile(ofd.FileName);
-
-            string decoded = text7Extractor.GetQrCodeData(i);
         }
     }
 }

@@ -38,7 +38,11 @@ namespace PdfInspector.Core.Parsing
         public void EventOccurred(IEventData data, EventType type)
         {
 
-            if (type != EventType.RENDER_PATH) return;
+            if (type != EventType.RENDER_PATH)
+            {
+                Debug.WriteLine($"PathCaptureListener: Unexpected event type: {type.GetType()}");
+                return;
+            }
 
             var pathInfo = (PathRenderInfo)data;
             var gs = pathInfo.GetGraphicsState();
@@ -206,11 +210,9 @@ namespace PdfInspector.Core.Parsing
         /// <summary>
         /// Extract shapes for every page using the 9.x PdfCanvasProcessor(listener) API.
         /// </summary>
-        public static List<PathShape> Extract(string pdfPath)
+        public static List<PathShape> Extract(PdfDocument pdf)
         {
             var all = new List<PathShape>();
-
-            using var pdf = new PdfDocument(new PdfReader(pdfPath));
             var listener = new PathCaptureListener();
             var processor = new PdfCanvasProcessor(listener);
 

@@ -3,6 +3,8 @@ using iText.Commons.Datastructures;
 using iText.Forms;
 using iText.Forms.Fields;
 using iText.Forms.Xfa;
+using iText.Kernel;
+using iText.IO;
 using iText.Kernel.Pdf;
 using iText.Kernel.Pdf.Canvas.Parser;
 using iText.Kernel.Pdf.Canvas.Parser.Data;
@@ -11,6 +13,7 @@ using iText.Kernel.Pdf.Xobject;
 using iText.StyledXmlParser.Jsoup.Nodes;
 using PdfInspector.Core.Parsing;
 using PdfInspector.Domain.Model;
+using SevenZip.Compression.LZMA;
 using SkiaSharp;
 using System.Data.SqlTypes;
 using System.Diagnostics;
@@ -31,61 +34,30 @@ namespace PdfInspector.Core.Extraction
     /// iText7-based extractor (9.x-friendly). Text via RENDER_TEXT.
     /// Vector rectangles will be derived from path shapes using your PathCaptureListener.
     /// </summary>
-    public sealed class IText7Extractor : IPdfGeometryExtractor
+    public sealed class IText7Extractor : IPdfGeometryExtractor, IDisposable
     {
-        public IDictionary<string, string> GetFormFields(string pdfPath)
+        //        List<InspectorBarcode> barcodesFound = new List<InspectorBarcode>();
+
+        public readonly PdfDocument pdf;
+        private readonly PdfReader pdfReader;
+
+        public IText7Extractor(string pdfPath)
         {
-            using var pdf = new PdfDocument(new PdfReader(pdfPath));
-            var form = PdfFormCreator.GetAcroForm(pdf, false);
-            if (form != null)
-            {
-                return form.GetAllFormFields().ToDictionary(
-                    kvp => kvp.Key,
-                    kvp => kvp.Value.GetValueAsString()
-                );
-            }
-            return new Dictionary<string, string>();
+            pdfReader = new PdfReader(pdfPath);
+            pdf = new PdfDocument(pdfReader);
         }
 
+        public void Dispose()
+        {
+            // This safely closes the document and reader
+            pdf.Close();
+            // You can also add GC.SuppressFinalize(this);
+        }
 
-
-        public IReadOnlyList<TextSpan> GetTextSpans(string pdfPath, int? page = null)
+        public IReadOnlyList<TextSpan> GetTextSpans(int? page = null)
         {
             var result = new List<TextSpan>();
-            PdfReader pdfReader = new(pdfPath);
-            PdfDocument pdfDocument = new(pdfReader);
-            using var pdf = new PdfDocument(new PdfReader(pdfPath));
             var processor = new PdfCanvasProcessor(new TextListener(result));
-            PdfCatalog catalog = pdf.GetCatalog();
-            var collection = catalog.GetCollection();
-            var acroForm = catalog.GetPdfObject().GetAsDictionary(PdfName.AcroForm);
-
-            var metadata2 = pdf.GetXmpMetadata();
-
-            var tree = pdf.GetCatalog().GetNameTree(PdfName.EmbeddedFiles);
-            var entries = tree?.GetNames();
-
-            //Dictionary<int, string> pdfObjects = new Dictionary<int, string>();
-
-            for(int i = 1; i <= pdf.GetNumberOfPdfObjects(); i++)
-            {
-                var obj = pdf.GetPdfObject(i);
-                if (obj != null)
-                {
-                    //pdfObjects[i] = obj.ToString();
-                    if (obj.IsStream())
-                    {
-                        if (obj.ToString().Contains("/Subtype /Image"))
-                        {
-                            var qrdata2 = GetQrCodeData(obj as PdfStream);
-                        }
-                    }
-                }
-            }
-
-            var isdocstreem = GetEmbeddedIsdoc(pdfPath);
-            //var acroFormData = GetAcroForm(pdf);
-
             if (page is int one)
             {
                 processor.ProcessPageContent(pdf.GetPage(one));
@@ -98,57 +70,14 @@ namespace PdfInspector.Core.Extraction
             return result;
         }
 
-        public List<InspectorBarcode> GetQrCodesData(string pdfPath, int? page = null)
+        public IReadOnlyList<VectorRect> GetRectangles(int? page = null)
         {
-            var barcodesFound = new List<InspectorBarcode>();
-            using var pdf = new PdfDocument(new PdfReader(pdfPath));
-
-            for (int i = 1; i <= pdf.GetNumberOfPdfObjects(); i++)
-            {
-                var imageStream = pdf.GetPdfObject(i);
-                if (imageStream != null)
-                {
-                    //pdfObjects[i] = obj.ToString();
-                    if (imageStream.IsStream())
-                    {
-                        if (imageStream.ToString().Contains("/Subtype /Image"))
-                        {
-                            if (imageStream != null)
-                            {
-                                var image = new PdfImageXObject(imageStream as PdfStream);
-                                using (var stream = new MemoryStream(image.GetImageBytes()))
-                                {
-                                    using (Bitmap bitmap = (Bitmap)new Bitmap(stream))
-                                    {
-                                        barcodesFound = GetQrCodesData(bitmap);
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            return barcodesFound;
-        }
-
-        public IReadOnlyList<VectorRect> GetRectangles(string pdfPath, int? page = null)
-        {
-            // Use your existing path pipeline to collect shapes.
-            var shapes = PdfPathExtractor.Extract(pdfPath);
-
-            // TODO: when you implement DetectRectangles, map to VectorRect here:
-            // var rects = PdfPathExtractor.DetectRectangles(shapes)
-            //     .Select(r => new VectorRect(r.Left, r.Bottom, r.Right, r.Top, r.Filled, r.Stroked, r.Page))
-            //     .ToList();
-
+            var shapes = PdfPathExtractor.Extract(pdf);
             return new List<VectorRect>(); // placeholder until detection is implemented
         }
 
-        public byte[] GetEmbeddedIsdoc(string pdfPath)
+        public XDocument? GetEmbeddedIsdoc()
         {
-            using var pdf = new PdfDocument(new PdfReader(pdfPath));
-
             var tree = pdf.GetCatalog().GetNameTree(PdfName.EmbeddedFiles);
             var entries = tree?.GetNames();
             if (entries == null || entries.Count == 0)
@@ -183,233 +112,159 @@ namespace PdfInspector.Core.Extraction
                      || fileName.EndsWith(".xml", StringComparison.OrdinalIgnoreCase)
                      || mime.Contains("xml", StringComparison.OrdinalIgnoreCase)))
                 {
-                    string xmlText = DetectAndDecode(bytes);
+                    string xmlText = DetectAndDecodeString(bytes);
                     var xdoc = XDocument.Parse(xmlText, LoadOptions.PreserveWhitespace);
-                    return bytes!;
+                    return xdoc;
                 }
             }
             return null;
         }
 
-        //        public string GetQrCodeData(PdfDocument pdfDoc, int objectId) //, string debugPath)
-        public string GetQrCodeData(PdfStream imageStream)
+        public IDictionary<string, string> GetAcroFormFields()
         {
-            string result = string.Empty;
-            if (imageStream != null)
+            var form = PdfFormCreator.GetAcroForm(pdf, false);
+            if (form != null)
             {
-                var image = new PdfImageXObject(imageStream);
-                using (var stream = new MemoryStream(image.GetImageBytes()))
-                {
-                    using (Bitmap bitmap = (Bitmap)new Bitmap(stream))
-                    {
-                        result = GetQrCodeData(bitmap);
-                    }
-                }
+                return form.GetAllFormFields().ToDictionary(
+                    kvp => kvp.Key,
+                    kvp => kvp.Value.GetValueAsString()
+                );
             }
-            return result;
+            return new Dictionary<string, string>();
         }
 
-        public string GetQrCodeData(Bitmap image) //, string debugPath)
+        public void ExtractAllBarcodesFromPage(PdfTemplate template, int pageNo)
         {
-            string resultText = string.Empty;
-            if (image == null)
-            {
-                return string.Empty;
-            }
+            var barcodeReader = new ZXingCpp.BarcodeReader() { Formats = BarcodeFormats.Any, TryInvert = true };
 
-            // --- This block is the fix ---
-            // 1. Save the System.Drawing.Bitmap to a MemoryStream
-            SKBitmap skBitmap;
-            using (var stream = new MemoryStream())
-            {
-                // Save in a standard format, e.g., Png
-                image.Save(stream, System.Drawing.Imaging.ImageFormat.Png);
-                stream.Position = 0; // Rewind the stream
+            var currentPage = template.GetPage(pageNo); // Get the correct page from the template
+            var listener = new ImageCaptureListener(); // Create a new listener for this page
+            var processor = new PdfCanvasProcessor(listener);
 
-                // 2. Decode the stream using SkiaSharp
-                skBitmap = SKBitmap.Decode(stream);
-            }
-            // --- End of fix ---
+            // Process the page content
+            processor.ProcessPageContent(pdf.GetPage(pageNo));
 
-            if (skBitmap == null)
-            {
-                // SKBitmap.Decode failed
-                return string.Empty;
-            }
+            if (listener.Images.Count == 0) return; // No images on this page
 
-            // Now, use the skBitmap to follow the ZXingCpp demo
-            using (skBitmap)
+            Debug.WriteLine($"Found {listener.Images.Count} images on page {pageNo}");
+
+            foreach (var bitmap in listener.Images)
             {
-                // 3. Convert to 8-bit Grayscale as recommended by the demo
-                //    This prepares it for the ImageFormat.Lum
-                using (var img = skBitmap.Copy(SKColorType.Gray8))
+                using (bitmap) // Ensure bitmap is disposed
                 {
-                    if (img == null) return string.Empty; // Copy failed
-
-                    // 4. Create the ImageView for ZXingCpp
-                    var iv = new ImageView(img.GetPixels(), img.Info.Width, img.Info.Height, ZXingCpp.ImageFormat.Lum);
-
-                    // 5. Set up the BarcodeReader
-                    var barcodeReader = new ZXingCpp.BarcodeReader()
+                    SKBitmap skBitmap;
+                    using (var pngStream = new MemoryStream())
                     {
-                        Formats = BarcodeFormats.Any,
-                        TryInvert = true
-                    };
+                        bitmap.Save(pngStream, System.Drawing.Imaging.ImageFormat.Png);
+                        pngStream.Position = 0;
+                        skBitmap = SKBitmap.Decode(pngStream);
+                    }
 
-                    // 6. Read the barcodes. 'From' returns a List<Barcode>.
-                    var results = barcodeReader.From(iv);
+                    if (skBitmap == null) continue;
 
-                    PayBySquareData? payData;
-                    QrFakturaData? fakturaData;
-
-                    if (results != null && results.Length > 0)
+                    using (skBitmap)
                     {
-                        Debug.Print($"Found {results.Length} barcodes.");
-                        string? qrText = results[0].Text;
-
-                        // --- 1. Check for QR Faktura (Czech) ---
-                        if (qrText.StartsWith("SID*"))
+                        using (var img = skBitmap.Copy(SKColorType.Gray8))
                         {
-                            Console.WriteLine("Format identified: QR Faktura (CZ)");
+                            if (img == null) continue;
 
-                            var decoder = new QrFakturaDecoder();
-                            fakturaData = decoder.Decode(qrText);
+                            var iv = new ImageView(img.GetPixels(), img.Info.Width, img.Info.Height, ZXingCpp.ImageFormat.Lum);
+                            var barcodes = barcodeReader.From(iv); // Scan for codes
 
-                            Console.WriteLine($"Successfully decoded QR Faktura. Invoice ID: {fakturaData.ID}");
-                        }
-                        // --- 2. Check for "bysquare" (Slovak) ---
-                        else if (qrText.StartsWith("000"))
-                        {
-                            Console.WriteLine("Format identified: bysquare (PAY or variant)");
-
-                            try
+                            if (barcodes != null && barcodes.Length > 0)
                             {
-                                var decoder = new PayBySquareDecoder();
-                                payData = decoder.Decode(qrText);
-
-                                Console.WriteLine($"Successfully decoded bysquare. IBAN: {payData.IBAN}");
+                                foreach (var barcode in barcodes)
+                                {
+                                    if (string.IsNullOrEmpty(barcode.Text)) continue;
+                                    InspectorBarcode? decoded = QrDecoder.ParseQrCodeData(barcode.Text);
+                                    if (decoded != null)
+                                    {
+                                        currentPage.Barcodes.Add(decoded);
+                                    }
+                                }
                             }
-                            catch (Exception ex)
-                            {
-                                Console.WriteLine($"Failed to decode bysquare string: {ex.Message}");
-                            }
-                        }
-                        // --- 3. Fallback ---
-                        else
-                        {
-                            Console.WriteLine("QR code scanned, but format is not recognized.");
                         }
                     }
                 }
             }
-            return resultText;
         }
 
-        public List<InspectorBarcode> GetQrCodesData(Bitmap image)
+        public void ExtractAllBarcodes(PdfTemplate template)
+        {
+            var barcodeReader = new ZXingCpp.BarcodeReader() { Formats = BarcodeFormats.Any, TryInvert = true };
+
+            // Loop by PAGE, not by object
+            for (int i = 1; i <= pdf.GetNumberOfPages(); i++)
+            {
+                var currentPage = template.GetPage(i);
+                var listener = new ImageCaptureListener(); // Create a new listener for this page
+                var processor = new PdfCanvasProcessor(listener);
+
+                // Process the page content
+                processor.ProcessPageContent(pdf.GetPage(i));
+
+                if (listener.Images.Count == 0) continue; // No images on this page
+
+                Debug.WriteLine($"Found {listener.Images.Count} total image/mask objects on page {i}");
+
+                // Now, loop through all images *and* masks found on this page
+                foreach (var bitmap in listener.Images)
+                {
+                    // --- This is your existing, optimized ZXingCpp pipeline ---
+                    // It will scan both 'imageBitmap' and 'maskBitmap'
+
+                    // Pass the bitmap to the helper
+                    var foundBarcodes = DecodeBitmap(bitmap, barcodeReader);
+
+                    if (foundBarcodes.Count > 0)
+                    {
+                        Debug.WriteLine($"*** Found {foundBarcodes.Count} barcodes on page {i} ***");
+
+                        // Add the decoded barcode(s) to the *current page*
+                        currentPage.Barcodes.AddRange(foundBarcodes);
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// This is your existing ZXing/SkiaSharp logic, as a helper.
+        /// </summary>
+        private List<InspectorBarcode> DecodeBitmap(Bitmap bitmap, ZXingCpp.BarcodeReader barcodeReader)
         {
             var barcodesFound = new List<InspectorBarcode>();
-            if (image == null)
-            {
-                return barcodesFound;
-            }
+            if (bitmap == null) return barcodesFound;
 
-            // 1. Save the System.Drawing.Bitmap to a MemoryStream
-            SKBitmap skBitmap;
-            using (var stream = new MemoryStream())
+            using (bitmap) // The bitmap is disposed of here
             {
-                image.Save(stream, System.Drawing.Imaging.ImageFormat.Png);
-                stream.Position = 0;
-                skBitmap = SKBitmap.Decode(stream);
-            }
+                bitmap.Save("f:\\Projects\\DecodePdf\\Debug\\Debug.png", System.Drawing.Imaging.ImageFormat.Png);
+                SKBitmap skBitmap;
+                using (var pngStream = new MemoryStream())
+                {
+                    bitmap.Save(pngStream, System.Drawing.Imaging.ImageFormat.Png);
+                    pngStream.Position = 0;
+                    skBitmap = SKBitmap.Decode(pngStream);
+                }
 
-            if (skBitmap == null)
-            {
-                return barcodesFound;
-            }
+                if (skBitmap == null) return barcodesFound;
 
-            using (skBitmap)
-            {
+                using (skBitmap)
                 using (var img = skBitmap.Copy(SKColorType.Gray8))
                 {
                     if (img == null) return barcodesFound;
 
                     var iv = new ImageView(img.GetPixels(), img.Info.Width, img.Info.Height, ZXingCpp.ImageFormat.Lum);
-                    var barcodeReader = new ZXingCpp.BarcodeReader()
+                    var barcodes = barcodeReader.From(iv);
+
+                    if (barcodes != null && barcodes.Length > 0)
                     {
-                        Formats = BarcodeFormats.Any,
-                        TryInvert = true
-                    };
-
-                    // 6. Read the barcodes. 'From' returns a List<Barcode>.
-                    var results = barcodeReader.From(iv);
-
-                    if (results != null && results.Length > 0)
-                    {
-                        Debug.Print($"Found {results.Length} barcodes.");
-
-                        // --- LOOP THROUGH ALL RESULTS ---
-                        foreach (var result in results)
+                        foreach (var barcode in barcodes)
                         {
-                            string qrText = result.Text;
-                            if (string.IsNullOrEmpty(qrText)) continue;
-
-                            // --- 1. Check for QR Faktura (Czech) ---
-                            if (qrText.StartsWith("SID*"))
+                            if (string.IsNullOrEmpty(barcode.Text)) continue;
+                            InspectorBarcode? decoded = QrDecoder.ParseQrCodeData(barcode.Text);
+                            if (decoded != null)
                             {
-                                var decoder = new QrFakturaDecoder();
-                                var fakturaData = decoder.Decode(qrText);
-                                barcodesFound.Add(new InspectorBarcode
-                                {
-                                    BarcodeType = "QrFaktura",
-                                    CapturedText = qrText,
-                                    Decoded = fakturaData
-                                });
-                                Console.WriteLine($"Successfully decoded QR Faktura. Invoice ID: {fakturaData.ID}");
-                            }
-                            // --- 2. Check for "bysquare" (Slovak) ---
-                            else if (qrText.StartsWith("000"))
-                            {
-                                try
-                                {
-                                    var decoder = new PayBySquareDecoder();
-                                    var payData = decoder.Decode(qrText);
-                                    barcodesFound.Add(new InspectorBarcode
-                                    {
-                                        BarcodeType = "PayBySquare",
-                                        CapturedText = qrText,
-                                        Decoded = payData
-                                    });
-                                    Console.WriteLine($"Successfully decoded bysquare. IBAN: {payData.IBAN}");
-                                }
-                                catch (Exception ex)
-                                {
-                                    Console.WriteLine($"Failed to decode bysquare string: {ex.Message}");
-                                    barcodesFound.Add(new InspectorBarcode { BarcodeType = "PayBySquare (Error)", CapturedText = qrText, Decoded = null });
-                                }
-                            }
-                            // --- 3. Check for UPN QR (Slovenian) ---
-                            else if (qrText.StartsWith("UPNQR"))
-                            {
-                                var decoder = new UpnQrDecoder();
-                                var upnData = decoder.Decode(qrText);
-                                barcodesFound.Add(new InspectorBarcode
-                                {
-                                    BarcodeType = "UpnQr",
-                                    CapturedText = qrText,
-                                    Decoded = upnData
-                                });
-                                Console.WriteLine($"Successfully decoded UPN QR. Payee: {upnData.PayeeName}");
-                            }
-                            // --- 4. Fallback (Unknown) ---
-                            else
-                            {
-                                barcodesFound.Add(new InspectorBarcode
-                                {
-                                    BarcodeType = "Unknown",
-                                    CapturedText = qrText,
-                                    Decoded = null
-                                });
-                                Console.WriteLine("QR code scanned, but format is not recognized.");
+                                barcodesFound.Add(decoded);
                             }
                         }
                     }
@@ -418,42 +273,87 @@ namespace PdfInspector.Core.Extraction
             return barcodesFound;
         }
 
-        public class UpnQrDecoder
+        public List<InspectorBarcode> GetQrCodesData(int? page = null)
         {
-            public UpnQrData Decode(string qrText)
+            var barcodeReader = new ZXingCpp.BarcodeReader() { Formats = BarcodeFormats.Any, TryInvert = true };
+            var barcodesFound = new List<InspectorBarcode>();
+
+            for (int i = 1; i <= pdf.GetNumberOfPdfObjects(); i++)
             {
-                try
+                var imageStream = pdf.GetPdfObject(i);
+                if (imageStream != null && imageStream.IsStream() && imageStream.ToString().Contains("/Subtype /Image"))
                 {
-                    var lines = qrText.Split(new[] { '\n' }, StringSplitOptions.None);
+                    var dbg1 = imageStream.GetObjectType(); // Ensure it's loaded
+                    var dbg2 = imageStream.GetIndirectReference(); // Ensure it's loaded
 
-                    // Helper to safely get a line
-                    string? GetLine(int index) => (lines.Length > index) ? lines[index] : null;
-
-                    return new UpnQrData
+                    var image = new PdfImageXObject(imageStream as PdfStream);
+                    using (var stream = new MemoryStream(image.GetImageBytes()))
                     {
-                        // Based on the fixed-line format you provided
-                        PayerName = GetLine(5),
-                        PayerAddress = GetLine(6),
-                        PayerCity = GetLine(7),
-                        Amount = GetLine(8),
-                        Purpose = GetLine(11),
-                        DueDate = GetLine(12),
-                        PayeeIBAN = GetLine(13),
-                        PayeeReference = GetLine(14),
-                        PayeeName = GetLine(15),
-                        PayeeAddress = GetLine(16),
-                        PayeeCity = GetLine(17)
-                    };
+                        using (Bitmap bitmap = (Bitmap)new Bitmap(stream))
+                        {
+                            if (bitmap != null)
+                            {
+                                bitmap.Save("f:\\Projects\\DecodePdf\\Debug\\DebugObjects.png", System.Drawing.Imaging.ImageFormat.Png); // Debug line to save the image
+
+                                InspectorBarcode? decoded = null;
+                                SKBitmap skBitmap;
+                                using (var pngStream = new MemoryStream())
+                                {
+                                    bitmap.Save(pngStream, System.Drawing.Imaging.ImageFormat.Png);
+                                    pngStream.Position = 0; // Rewind the stream
+                                    skBitmap = SKBitmap.Decode(pngStream);
+                                }
+
+                                if (skBitmap != null)
+                                {
+                                    using (var img = skBitmap.Copy(SKColorType.Gray8))
+                                    {
+                                        if (img != null)
+                                        {
+                                            var iv = new ImageView(img.GetPixels(), img.Info.Width, img.Info.Height, ZXingCpp.ImageFormat.Lum);
+                                            var barcodeText = barcodeReader.From(iv);
+                                            if (barcodeText != null && barcodeText.Length > 0)
+                                                decoded = QrDecoder.ParseQrCodeData(barcodeText[0].Text);
+                                        }
+                                    }
+                                }
+                                if (decoded != null)
+                                    barcodesFound.Add(decoded);
+                            }
+                        }
+                    }
                 }
-                catch (Exception)
+            }
+            return barcodesFound;
+        }
+
+        /// <summary>
+        /// Converts an iText PdfImageXObject into a System.Drawing.Bitmap.
+        /// </summary>
+        private Bitmap? ConvertPdfImageToBitmap(PdfImageXObject image)
+        {
+            try
+            {
+                byte[] imageBytes = image.GetImageBytes();
+                if (imageBytes == null) return null;
+
+                using (var stream = new MemoryStream(imageBytes))
                 {
-                    // Handle or log the parsing error
-                    return new UpnQrData(); // Return empty object
+                    // Create a copy to avoid stream-closed errors
+                    var bitmap = new Bitmap(stream);
+                    return new Bitmap(bitmap);
                 }
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"Failed to convert PDF image to bitmap: {ex.Message}");
+                return null;
             }
         }
 
-        private static string DetectAndDecode(byte[] bytes)
+
+
+        private static string DetectAndDecodeString(byte[] bytes)
         {
             if (bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF)
                 return Encoding.UTF8.GetString(bytes);
@@ -462,25 +362,10 @@ namespace PdfInspector.Core.Extraction
             catch { return Encoding.GetEncoding(1250).GetString(bytes); }
         }
 
-        public string GetAcroForm(PdfDocument pdfDoc)
-        {
-            var form = PdfAcroForm.GetAcroForm(pdfDoc, false);
-            if (form != null)
-            {
-                var fields = form.GetAllFormFields();
-
-                // You can get data by field name
-                // string invoiceNumber = fields.GetValue("InvoiceNumberField");
-
-                // Or loop through all fields
-                foreach (var field in fields.Values)
-                {
-                    string fieldName = field.GetFieldName().ToString();
-                    string fieldValue = field.GetValueAsString();
-                }
-            }
-            return string.Empty;
-        }
+        /// <summary>
+        /// This is your existing ZXing/SkiaSharp logic, now as a helper.
+        /// It takes a Bitmap and returns any barcodes found in it.
+        /// </summary>
 
         // ---------------- internal listener for text ----------------
 
@@ -492,8 +377,10 @@ namespace PdfInspector.Core.Extraction
 
             public void EventOccurred(IEventData data, EventType type)
             {
-                if (type != EventType.RENDER_TEXT) return;
-
+                if (type != EventType.RENDER_TEXT)
+                {
+                    return;
+                }
                 var tri = (TextRenderInfo)data;
 
                 var asc = tri.GetAscentLine().GetBoundingRectangle();

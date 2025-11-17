@@ -9,13 +9,39 @@ namespace PdfInspector.Domain.Analysis
         public float minRectangleWidth = 5.0f;
         public float minRectangleHeight = 5.0f;
         public float minLineLength = 5.0f;
-        public int pageNumber = 0;
+
         public PdfTemplate template;
 
         public ItemsCollector(PdfTemplate template, int pageNumber)
         {
             this.template = template;
             this.pageNumber = pageNumber;
+        }
+
+        public int pageNumber { get; set; }
+
+        public string GetTexts(List<TextSpan> spans, int pageNumber)
+        {
+            this.pageNumber = pageNumber;
+            return GetTexts(spans);
+        }
+
+        public string GetShapes(List<CapturedShape> shapes, int pageNumber)
+        {
+            this.pageNumber = pageNumber;
+            return GetShapes(shapes);
+        }
+
+        public string ConsolidateLines(int pageNumber)
+        {
+            this.pageNumber = pageNumber;
+            return ConsolidateLines();
+        }
+
+        public string FindRectangles(int pageNumber)
+        {
+            this.pageNumber = pageNumber;
+            return FindRectangles();
         }
 
         public string GetTexts(List<TextSpan> spans)

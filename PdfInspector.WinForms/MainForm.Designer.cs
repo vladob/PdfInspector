@@ -507,18 +507,6 @@ namespace PdfInspector.WinForms
             lstChildren.TabIndex = 0;
             lstChildren.SelectedIndexChanged += OnChildren_SelectedIndexChanged;
             // 
-            // toolStripSeparator5
-            // 
-            toolStripSeparator5.Name = "toolStripSeparator5";
-            toolStripSeparator5.Size = new Size(212, 6);
-            // 
-            // miDecodeQRFromFile
-            // 
-            miDecodeQRFromFile.Name = "miDecodeQRFromFile";
-            miDecodeQRFromFile.Size = new Size(215, 22);
-            miDecodeQRFromFile.Text = "Decode QR from File";
-            miDecodeQRFromFile.Click += miDecodeQRFromFile_Click;
-            // 
             // MainForm
             // 
             AutoScaleDimensions = new SizeF(7F, 15F);

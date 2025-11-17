@@ -9,8 +9,8 @@ namespace PdfInspector.Domain.Model
 
     public interface IPdfGeometryExtractor
     {
-        IReadOnlyList<TextSpan> GetTextSpans(string pdfPath, int? page = null);
-        IReadOnlyList<VectorRect> GetRectangles(string pdfPath, int? page = null);
+        IReadOnlyList<TextSpan> GetTextSpans(int? page = null);
+        IReadOnlyList<VectorRect> GetRectangles(int? page = null);
     }
 
     public record TextSpan(string Text, float Left, float Bottom, float Right, float Top, int Page);
