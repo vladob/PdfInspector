@@ -1,10 +1,6 @@
 ﻿using PdfInspector.Domain.Model;
 using SimpleBase;
-using System;
-using System.Collections.Generic;
-using System.Linq;
 using System.Text;
-using System.Threading.Tasks;
 using Decoder = SevenZip.Compression.LZMA.Decoder;
 
 namespace PdfInspector.Core.Extraction
@@ -18,7 +14,7 @@ namespace PdfInspector.Core.Extraction
             // --- 1. Check for QR Faktura (Czech) ---
             if (qrText.StartsWith("SID*"))
             {
-                var fakturaData = DecodeQrFaktura(qrText);
+                QrFakturaData fakturaData = DecodeQrFaktura(qrText);
                 barcodeFound = new InspectorBarcode
                 {
                     BarcodeType = "QrFaktura",
@@ -33,7 +29,7 @@ namespace PdfInspector.Core.Extraction
                 try
                 {
                     //var decoder = new PayBySquareDecoder();
-                    var payData = DecodePayBySquare(qrText);
+                    PayBySquareData payData = DecodePayBySquare(qrText);
                     barcodeFound = new InspectorBarcode
                     {
                         BarcodeType = "PayBySquare",
@@ -52,7 +48,7 @@ namespace PdfInspector.Core.Extraction
             else if (qrText.StartsWith("UPNQR"))
             {
                 //var decoder = new QrDecoder();
-                var upnData = DecodeUpn(qrText);
+                UpnQrData upnData = DecodeUpn(qrText);
                 barcodeFound = new InspectorBarcode
                 {
                     BarcodeType = "UpnQr",
@@ -77,7 +73,7 @@ namespace PdfInspector.Core.Extraction
 
         private static QrFakturaData DecodeQrFaktura(string qrText)
         {
-            var data = new Dictionary<string, string>();
+            Dictionary<string, string> data = new Dictionary<string, string>();
             string[] parts = qrText.Split('*');
 
             // The first two parts are positional (SID and Version)
@@ -154,8 +150,8 @@ namespace PdfInspector.Core.Extraction
 
             // The actual payload starts at byte 4
             int payloadOffset = 4;
-            using (var inStream = new MemoryStream(compressedData, payloadOffset, compressedData.Length - payloadOffset))
-            using (var outStream = new MemoryStream())
+            using (MemoryStream inStream = new MemoryStream(compressedData, payloadOffset, compressedData.Length - payloadOffset))
+            using (MemoryStream outStream = new MemoryStream())
             {
                 long compressedSize = inStream.Length;
                 decoder.Code(inStream, outStream, compressedSize, outSize, null);
@@ -182,7 +178,7 @@ namespace PdfInspector.Core.Extraction
         private static PayBySquareData ParseTsvData(string tsv)
         {
             string[] fields = tsv.Split('\t');
-            var data = new Dictionary<string, string>();
+            Dictionary<string, string> data = new Dictionary<string, string>();
 
             // Map fields based on the common structure.
             // A more robust parser would check 'NumberOfPayments' and 'NumberOfAccounts'
@@ -213,12 +209,11 @@ namespace PdfInspector.Core.Extraction
             }
         }
 
-
         private static UpnQrData DecodeUpn(string qrText)
         {
             try
             {
-                var lines = qrText.Split(new[] { '\n' }, StringSplitOptions.None);
+                string[] lines = qrText.Split(new[] { '\n' }, StringSplitOptions.None);
 
                 // Helper to safely get a line
                 string? GetLine(int index) => lines.Length > index ? lines[index] : null;

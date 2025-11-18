@@ -3,10 +3,8 @@ using iText.Kernel.Pdf.Canvas.Parser;
 using iText.Kernel.Pdf.Canvas.Parser.Data;
 using iText.Kernel.Pdf.Canvas.Parser.Listener;
 using iText.Kernel.Pdf.Xobject;
-using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
-using System.IO;
 
 namespace PdfInspector.Core.Extraction
 {
@@ -46,9 +44,9 @@ namespace PdfInspector.Core.Extraction
                 byte[] imageBytes = imageObject.GetImageBytes();
                 if (imageBytes != null)
                 {
-                    using (var ms = new MemoryStream(imageBytes))
+                    using (MemoryStream ms = new MemoryStream(imageBytes))
                     {
-                        var bitmap = new Bitmap(ms);
+                        Bitmap bitmap = new Bitmap(ms);
                         Images.Add(new Bitmap(bitmap)); // Add a copy
                         bitmap.Dispose();
                     }
@@ -66,14 +64,14 @@ namespace PdfInspector.Core.Extraction
                 try
                 {
                     // Check if the mask is a valid image
-                    var maskXObject = new PdfImageXObject(maskStream);
+                    PdfImageXObject maskXObject = new PdfImageXObject(maskStream);
                     byte[] maskBytes = maskXObject.GetImageBytes();
 
                     if (maskBytes != null)
                     {
-                        using (var ms = new MemoryStream(maskBytes))
+                        using (MemoryStream ms = new MemoryStream(maskBytes))
                         {
-                            var maskBitmap = new Bitmap(ms);
+                            Bitmap maskBitmap = new Bitmap(ms);
                             Images.Add(new Bitmap(maskBitmap)); // Add a copy
                             maskBitmap.Dispose();
                         }

@@ -2,11 +2,6 @@
 using iText.Kernel.Pdf.Canvas.Parser.Data;
 using iText.Kernel.Pdf.Canvas.Parser.Listener;
 using PdfInspector.Domain.Model;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 
 namespace PdfInspector.Core.Parsing
 {
@@ -23,10 +18,10 @@ namespace PdfInspector.Core.Parsing
             {
                 return;
             }
-            var tri = (TextRenderInfo)data;
+            TextRenderInfo tri = (TextRenderInfo)data;
 
-            var asc = tri.GetAscentLine().GetBoundingRectangle();
-            var desc = tri.GetDescentLine().GetBoundingRectangle();
+            iText.Kernel.Geom.Rectangle asc = tri.GetAscentLine().GetBoundingRectangle();
+            iText.Kernel.Geom.Rectangle desc = tri.GetDescentLine().GetBoundingRectangle();
 
             float left = (float)System.Math.Min(asc.GetX(), desc.GetX());
             float bottom = (float)System.Math.Min(asc.GetY(), desc.GetY());

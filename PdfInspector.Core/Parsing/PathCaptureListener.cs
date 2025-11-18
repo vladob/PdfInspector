@@ -19,12 +19,8 @@ namespace PdfInspector.Core.Parsing
     {
         private const float SMALL_SHAPE_MAX_SIZE = 20.0f;
         private const int COMPLEX_SHAPE_MIN_SEGMENTS = 6;
-
         private readonly List<PathShape> _currentPageShapes = new();
         private int _pageIndex;
-        //private int pathOrder = 0; // debugging only
-        //private int subpathOrder = 0; // debugging only
-        //private int segmentOrder = 0; // debugging only
 
         /// <summary>Shapes from the current page only. Call BeginPage before processing each page, then read Shapes and clear if needed.</summary>
         public IReadOnlyList<PathShape> Shapes => _currentPageShapes;
@@ -44,23 +40,20 @@ namespace PdfInspector.Core.Parsing
                 return;
             }
 
-            var pathInfo = (PathRenderInfo)data;
-            var gs = pathInfo.GetGraphicsState();
+            PathRenderInfo pathInfo = (PathRenderInfo)data;
+            iText.Kernel.Pdf.Canvas.CanvasGraphicsState gs = pathInfo.GetGraphicsState();
 
-            var info = (PathRenderInfo)data;
+            PathRenderInfo info = (PathRenderInfo)data;
 
-            var segments = new List<PathSegment>();
+            List<PathSegment> segments = new List<PathSegment>();
 
             // Enumerate subpaths and their segments; the segment API in 9.x exposes base points.
-            var path = info.GetPath();
+            iText.Kernel.Geom.Path path = info.GetPath();
             if (path == null) return;
 
-            //pathOrder++; // debugging only
-            //subpathOrder = 0; // debugging only
-            var subpaths = path.GetSubpaths();
+            IList<Subpath> subpaths = path.GetSubpaths();
 
-
-            var op = info.GetOperation();
+            int op = info.GetOperation();
             bool doStroke = (op == PathRenderInfo.STROKE || op == PathRenderInfo.STROKE);
             bool doFill = (op == PathRenderInfo.FILL || op == PathRenderInfo.FILL);
 
@@ -68,11 +61,11 @@ namespace PdfInspector.Core.Parsing
             float lw = gs.GetLineWidth();         // 0 => invisible stroke
             float strokeAlpha = gs.GetStrokeOpacity();     // 0 => fully transparent
             float fillAlpha = gs.GetFillOpacity();       // 0 => fully transparent
-            var fillColor = gs.GetFillColor();
-            var strokeColor = gs.GetStrokeColor();
-            var ctm = gs.GetCtm().ToString() != "0 0 0 0 0 0";   // crude check for non-empty color
+            iText.Kernel.Colors.Color fillColor = gs.GetFillColor();
+            iText.Kernel.Colors.Color strokeColor = gs.GetStrokeColor();
+            bool ctm = gs.GetCtm().ToString() != "0 0 0 0 0 0";   // crude check for non-empty color
 
-            var style = new PathStyle(
+            PathStyle style = new PathStyle(
                 LineWidth: lw,
                 Stroke: doStroke && lw > 0f && strokeAlpha > 0f,
                 Fill: doFill && fillAlpha > 0f,
@@ -88,85 +81,50 @@ namespace PdfInspector.Core.Parsing
                 _ => "UNKNOWN"
             };
 
-            foreach (var subpath in subpaths)
+            foreach (Subpath? subpath in subpaths)
             {
-                var segs = subpath.GetSegments();
-
-                //segmentOrder = 0; // debugging only
-                //subpathOrder++; // debugging only
-                //Debug.WriteLine("Path: {0}, subpath:{1}, segments:{2}, isclosed:{3}", pathOrder, subpathOrder, segs.Count, subpath.IsClosed());
-
+                IList<IShape> segs = subpath.GetSegments();
                 if (segs == null || segs.Count == 0) continue;
 
-/*                
-                Rectangle rect = subpath.GetBoun;
-
-                // --- START: YOUR NEW OPTIMIZATION FILTER ---
-                float width = (float)rect.GetWidth();
-                float height = (float)rect.GetHeight();
-                int segmentCount = subpath.GetSegments().Count;
-*/
                 // Start with a MoveTo at the first base point (if present)
-                var firstPts = segs[0].GetBasePoints();
+                IList<Point> firstPts = segs[0].GetBasePoints();
                 if (firstPts != null && firstPts.Count > 0)
                 {
-                    var p0 = TransformPoint(firstPts[0], info.GetCtm());
+                    Vector p0 = TransformPoint(firstPts[0], info.GetCtm());
                     segments.Add(new PathSegment(PathOperation.MoveTo, p0.Get(0), p0.Get(1)));
                 }
 
                 // Convert remaining segments to LineTo / CurveTo based on how many base points they have
 
-                foreach (var seg in segs)
+                foreach (IShape? seg in segs)
                 {
-                    var pts = seg.GetBasePoints() ?? Array.Empty<Point>().ToList();
-
-                    //segmentOrder++; // debugging only
-
+                    IList<Point> pts = seg.GetBasePoints() ?? Array.Empty<Point>().ToList();
                     int pointOrder=0;
-                    foreach (var point in pts)
+                    foreach (Point? point in pts)
                     {
-                        var p = TransformPoint(point, info.GetCtm());
+                        Vector p = TransformPoint(point, info.GetCtm());
                         pointOrder++;
-/*
-                        var debugElement = new DebugShapePathElement(
-                            pathOrder,
-                            opName,
-                            lw,
-                            strokeAlpha,
-                            fillAlpha,
-                            strokeColor,
-                            fillColor,
-                            ctm,
-                            segmentOrder,
-                            subpathOrder,
-                            pointOrder,
-                            p.Get(0),
-                            p.Get(1)
-                        );
-
-                        DebugShapePaths.Add(debugElement); // debugging only
-*/
                     }
 
                     if (pts.Count == 1)
                     {
                         // simple line segment (end point)
-                        var p = TransformPoint(pts[0], info.GetCtm());
+                        Vector p = TransformPoint(pts[0], info.GetCtm());
                         segments.Add(new PathSegment(PathOperation.LineTo, p.Get(0), p.Get(1)));
                     }
                     else if (pts.Count == 2)
                     {
                         // In iText 9.x, lines may report two base points (start,end).
                         // Treat as a line to the SECOND point (we already emitted a MoveTo for the first).
-                        var p2 = TransformPoint(pts[1], info.GetCtm());
+                        Vector p2 = TransformPoint(pts[1], info.GetCtm());
                         segments.Add(new PathSegment(PathOperation.LineTo, p2.Get(0), p2.Get(1)));
                     }
                     else if (pts.Count >= 3 && pts.Count <= COMPLEX_SHAPE_MIN_SEGMENTS)
                     {
                         // true cubic (or higher) curve → only case we mark as CurveTo
-                        var p1 = TransformPoint(pts[0], info.GetCtm());
-                        var p2 = TransformPoint(pts[1], info.GetCtm());
-                        var p3 = TransformPoint(pts[2], info.GetCtm());
+                        Vector p1 = TransformPoint(pts[0], info.GetCtm());
+                        Vector p2 = TransformPoint(pts[1], info.GetCtm());
+                        Vector p3 = TransformPoint(pts[2], info.GetCtm());
                         segments.Add(new PathSegment(PathOperation.CurveTo, p1.Get(0), p1.Get(1), p2.Get(0), p2.Get(1), p3.Get(0), p3.Get(1)));
                     }
 
@@ -179,20 +137,12 @@ namespace PdfInspector.Core.Parsing
                 }
                 else
                 {
-                    //Debug.Print("open subpath");
                     segments.Add(new PathSegment(PathOperation.Unknown, 0, 0));
-                    // open subpath; no action needed
                 }
             }
-
-            // Which ops are requested for this path?
-
-
-            var shape = new PathShape { Page = _pageIndex, Style = style };
+            PathShape shape = new PathShape { Page = _pageIndex, Style = style };
             shape.Segments.AddRange(segments);
             _currentPageShapes.Add(shape);
-
-            //_currentPageShapes.Add(new PathShape { Page = _pageIndex, Style = style, Segments = segments });
         }
 
         public ICollection<EventType> GetSupportedEvents() => new[] { EventType.RENDER_PATH };
@@ -212,9 +162,9 @@ namespace PdfInspector.Core.Parsing
         /// </summary>
         public static List<PathShape> Extract(PdfDocument pdf)
         {
-            var all = new List<PathShape>();
-            var listener = new PathCaptureListener();
-            var processor = new PdfCanvasProcessor(listener);
+            List<PathShape> all = new List<PathShape>();
+            PathCaptureListener listener = new PathCaptureListener();
+            PdfCanvasProcessor processor = new PdfCanvasProcessor(listener);
 
             for (int p = 1; p <= pdf.GetNumberOfPages(); p++)
             {
@@ -223,7 +173,6 @@ namespace PdfInspector.Core.Parsing
                 // take snapshot of this page's shapes
                 all.AddRange(listener.Shapes);
             }
-
             return all;
         }
     }
