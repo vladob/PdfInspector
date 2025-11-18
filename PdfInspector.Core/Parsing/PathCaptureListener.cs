@@ -36,7 +36,7 @@ namespace PdfInspector.Core.Parsing
 
             if (type != EventType.RENDER_PATH)
             {
-                Debug.WriteLine($"PathCaptureListener: Unexpected event type: {type.GetType()}");
+                //Debug.WriteLine($"PathCaptureListener: Unexpected event type: {type.GetType()}");
                 return;
             }
 

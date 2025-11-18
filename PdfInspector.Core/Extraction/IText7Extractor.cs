@@ -129,7 +129,7 @@ namespace PdfInspector.Core.Extraction
 
             if (listener.Images.Count == 0) return; // No images on this page
 
-            Debug.WriteLine($"Found {listener.Images.Count} images on page {pageNo}");
+            //Debug.WriteLine($"Found {listener.Images.Count} images on page {pageNo}");
 
             foreach (Bitmap bitmap in listener.Images)
             {

@@ -1,6 +1,4 @@
-﻿using System;
-using System.Collections.Generic;
-using System.ComponentModel;
+﻿using System.ComponentModel;
 
 namespace PdfInspector.WinForms
 {
@@ -25,8 +23,8 @@ namespace PdfInspector.WinForms
 
         public PropertyDescriptorCollection GetProperties(Attribute[]? attributes)
         {
-            var properties = new List<DictionaryPropertyDescriptor>();
-            foreach (var kvp in _dictionary)
+            List<DictionaryPropertyDescriptor> properties = new List<DictionaryPropertyDescriptor>();
+            foreach (KeyValuePair<string, string> kvp in _dictionary)
             {
                 properties.Add(new DictionaryPropertyDescriptor(kvp.Key, kvp.Value));
             }

@@ -10,7 +10,7 @@
             MessageBoxIcon icon = MessageBoxIcon.None,
             MessageBoxDefaultButton defaultButton = MessageBoxDefaultButton.Button1)
         {
-            using var dlg = BuildMessageDialog(owner, text, caption, buttons, icon, defaultButton);
+            using Form dlg = BuildMessageDialog(owner, text, caption, buttons, icon, defaultButton);
 
             // Size to content first (so we can center precisely)
             dlg.AutoSize = true;
@@ -18,15 +18,15 @@
             dlg.StartPosition = FormStartPosition.Manual;
 
             // Calculate centered location over owner, then clamp to the owner’s screen
-            var ownerBounds = owner?.Bounds ?? Screen.PrimaryScreen!.WorkingArea;
-            var wrk = Screen.FromRectangle(ownerBounds).WorkingArea;
+            Rectangle ownerBounds = owner?.Bounds ?? Screen.PrimaryScreen!.WorkingArea;
+            Rectangle wrk = Screen.FromRectangle(ownerBounds).WorkingArea;
 
             // Force layout to get correct Size
             dlg.ShowInTaskbar = false;
             dlg.TopMost = owner?.TopMost ?? false;
             dlg.CreateControl();
             dlg.PerformLayout();
-            var sz = dlg.Size;
+            Size sz = dlg.Size;
 
             int x = ownerBounds.Left + (ownerBounds.Width - sz.Width) / 2;
             int y = ownerBounds.Top + (ownerBounds.Height - sz.Height) / 2;
@@ -51,7 +51,7 @@
             MessageBoxIcon icon,
             MessageBoxDefaultButton defaultButton)
         {
-            var dlg = new Form
+            Form dlg = new Form
             {
                 Text = caption ?? string.Empty,
                 MinimizeBox = false,
@@ -65,7 +65,7 @@
             };
 
             // --- Layout root
-            var root = new TableLayoutPanel
+            TableLayoutPanel root = new TableLayoutPanel
             {
                 Dock = DockStyle.Fill,
                 ColumnCount = 2,
@@ -77,7 +77,7 @@
             root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));    // text & buttons
 
             // --- Icon
-            var pb = new PictureBox
+            PictureBox pb = new PictureBox
             {
                 SizeMode = PictureBoxSizeMode.CenterImage,
                 Margin = new Padding(0, 0, 12, 0),
@@ -88,7 +88,7 @@
                 pb.Width = 0; // collapse column if no icon
 
             // --- Text
-            var lbl = new Label
+            Label lbl = new Label
             {
                 AutoSize = true,
                 MaximumSize = new Size(600, 0), // wrap long text
@@ -96,7 +96,7 @@
             };
 
             // --- Buttons panel
-            var buttonsPanel = new FlowLayoutPanel
+            FlowLayoutPanel buttonsPanel = new FlowLayoutPanel
             {
                 FlowDirection = FlowDirection.RightToLeft,
                 Dock = DockStyle.Fill,
@@ -106,8 +106,8 @@
             };
 
             // Build buttons (right-to-left so default button ends up on the right if desired)
-            var btns = CreateButtons(buttons);
-            foreach (var b in btns)
+            Button[] btns = CreateButtons(buttons);
+            foreach (Button b in btns)
                 buttonsPanel.Controls.Add(b);
 
             // Default / Accept / Cancel mapping
@@ -210,7 +210,7 @@
         private static void ApplyCancelButton(Form dlg, Button[] btns)
         {
             // If there is a Cancel, map it so ESC works; otherwise map a “safe” option.
-            var cancel = btns.FirstOrDefault(b => b.DialogResult == DialogResult.Cancel)
+            Button? cancel = btns.FirstOrDefault(b => b.DialogResult == DialogResult.Cancel)
                          ?? btns.FirstOrDefault(b => b.DialogResult == DialogResult.No)
                          ?? btns.FirstOrDefault(b => b.DialogResult == DialogResult.OK);
             dlg.CancelButton = cancel;

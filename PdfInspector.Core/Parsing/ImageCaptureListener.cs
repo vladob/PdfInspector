@@ -75,13 +75,13 @@ namespace PdfInspector.Core.Extraction
                             Images.Add(new Bitmap(maskBitmap)); // Add a copy
                             maskBitmap.Dispose();
                         }
-                        Debug.WriteLine("Successfully extracted SMask as image.");
+                       //Debug.WriteLine("Successfully extracted SMask as image.");
                     }
                 }
                 catch (Exception ex)
                 {
                     // It's a mask, but not an image. Ignore.
-                    Debug.WriteLine($"Failed to parse SMask as image: {ex.Message}");
+                    //Debug.WriteLine($"Failed to parse SMask as image: {ex.Message}");
                 }
             }
         }
