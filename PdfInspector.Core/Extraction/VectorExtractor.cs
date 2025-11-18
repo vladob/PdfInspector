@@ -11,13 +11,13 @@ namespace PdfInspector.Core.Extraction
 
     using RectF = System.Drawing.RectangleF;
 
-    public static class PathCaptureProcessor
+    public static class VectorExtractor
     {
 
         private static float F(float? v) => v.GetValueOrDefault();
         private static bool B(bool? v) => v.GetValueOrDefault();
 
-        public static List<CapturedShape> CaptureAll(string pdfPath, int page)
+        public static List<CapturedShape> CaptureShapes(string pdfPath, int page)
         {
             using var reader = new PdfReader(pdfPath);
 

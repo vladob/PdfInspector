@@ -4,8 +4,10 @@ using PdfInspector.Domain.Analysis;
 using PdfInspector.Domain.Model;
 using PdfiumViewer;
 using System.Data;
+using System.Diagnostics;
 using System.Reflection.Emit;
 using System.Windows.Forms;
+using static System.Windows.Forms.VisualStyles.VisualStyleElement;
 using PdfDocument = PdfiumViewer.PdfDocument;
 
 namespace PdfInspector.WinForms
@@ -628,60 +630,52 @@ namespace PdfInspector.WinForms
 
             if (doc != null)
             {
-                //IText7Extractor text7Extractor = new IText7Extractor(currentPdfPath);
-                var finder = new ItemsCollector(template, renderer.Page + 1);
-/*
-                if (sender == miPreloadTextsFromPdf)
-                {
-                    using (var text7Extractor = new IText7Extractor(currentPdfPath))
-                    {
-                        var spans = text7Extractor.GetTextSpans(renderer.Page + 1);
-                        message = finder.GetTexts((List<TextSpan>)spans);
-                    }
-                }
-                else if (sender == miPreloadShapesFromPdf)
-                {
-                    var shapes = PathCaptureProcessor.CaptureAll(currentPdfPath, renderer.Page + 1);
-                    message = finder.GetShapes(shapes);
-                }
-                else if (sender == miMergeCollinearLines)
-                {
-                    message = finder.ConsolidateLines();
-                }
-                else if (sender == miCloseAreaDetector)
-                {
-                    message = finder.FindRectangles();
-                }
-*/
+                var finder = new PdfInspector.Domain.Analysis.ItemsCollector(template, renderer.Page + 1);
+
                 if (sender == miPreloadAll)
                 {
                     var watch = System.Diagnostics.Stopwatch.StartNew();
 
                     using (IText7Extractor text7Extractor = new(currentPdfPath))
                     {
-                        text7Extractor.GetQrCodesData();
+                        //text7Extractor.GetQrCodesData();
+                       //Debug.WriteLine ($"GetQrCodesData {watch.ElapsedMilliseconds} ms");
+
 
                         var isdoc = text7Extractor.GetEmbeddedIsdoc();
                         template.AcroFormFields = text7Extractor.GetAcroFormFields();
-                        var pdf = text7Extractor.pdf;
+//                        var pdf = text7Extractor.pdf;
 
                         //text7Extractor.ExtractAllBarcodes(template);
 
                         for (int page = 1; page <= text7Extractor.pdf.GetNumberOfPages(); page++)
                         {
-                            var spans = text7Extractor.GetTextSpans(page);
-                            message = finder.GetTexts((List<TextSpan>)spans, page) + System.Environment.NewLine;
-                            var shapes = PathCaptureProcessor.CaptureAll(currentPdfPath, page);
-                            message = finder.GetShapes(shapes, page) + System.Environment.NewLine;
-                            text7Extractor.ExtractAllBarcodesFromPage(template, page);
-                            finder.ConsolidateLines(page);
-                            finder.FindRectangles(page);
+                            IReadOnlyList<TextSpan> spans = text7Extractor.CaptureTextSpans(page);
+                            Debug.WriteLine($"CaptureTextSpans page {page}: {watch.ElapsedMilliseconds} ms");
 
-                            //template.GetPage(page).Barcodes = text7Extractor.GetQrCodesData(page);
+                            message = finder.GetTexts((List<TextSpan>)spans, page) + System.Environment.NewLine;
+                            Debug.WriteLine($"GetTexts page {page}: {watch.ElapsedMilliseconds} ms");
+
+                            List<CapturedShape> shapes = VectorExtractor.CaptureShapes(currentPdfPath, page);
+                            Debug.WriteLine($"CaptureShapes page {page}: {watch.ElapsedMilliseconds} ms");
+
+                            message = finder.GetShapes(shapes, page) + System.Environment.NewLine;
+                            Debug.WriteLine($"GetShapes page {page}: {watch.ElapsedMilliseconds} ms");
+
+                            text7Extractor.ExtractAllBarcodesFromPage(template, page);
+                            Debug.WriteLine($"ExtractAllBarcodesFromPage page {page}: {watch.ElapsedMilliseconds} ms");
+
+                            finder.ConsolidateLines(page);
+                            Debug.WriteLine($"ConsolidateLines page {page}: {watch.ElapsedMilliseconds} ms");
+
+                            finder.FindRectangles(page);
+                            Debug.WriteLine($"FindRectangles page {page}: {watch.ElapsedMilliseconds} ms");
+
                         }
                     }
 
                     watch.Stop();
+                    Debug.WriteLine($"Finished: {watch.ElapsedMilliseconds} ms");
                     var elapsedMs = watch.ElapsedMilliseconds;
                     message += $"Execution time {elapsedMs} ms";
                 }

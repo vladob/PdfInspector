@@ -16,6 +16,9 @@ namespace PdfInspector.Core.Extraction
     /// </summary>
     public class ImageCaptureListener : IEventListener
     {
+        public int imageMaxWidth = 4000;
+        public int imageMaxHeight = 4000;
+
         public List<Bitmap> Images { get; } = new List<Bitmap>();
 
         public void EventOccurred(IEventData data, EventType type)
@@ -29,6 +32,13 @@ namespace PdfInspector.Core.Extraction
             ImageRenderInfo renderInfo = (ImageRenderInfo)data;
             PdfImageXObject imageObject = renderInfo.GetImage();
             if (imageObject == null) return;
+
+            // Example threshold: 2500px. Adjust based on your needs.
+            if (imageObject.GetWidth() > imageMaxWidth || imageObject.GetHeight() > imageMaxHeight)
+            {
+                // System.Diagnostics.Debug.WriteLine($"Skipping large image: {width}x{height}");
+                return;
+            }
 
             // --- 1. Process the Main Image ---
             try
@@ -78,9 +88,6 @@ namespace PdfInspector.Core.Extraction
             }
         }
 
-        public ICollection<EventType> GetSupportedEvents()
-        {
-            return new List<EventType> { EventType.RENDER_IMAGE };
-        }
+        public ICollection<EventType> GetSupportedEvents() { return new List<EventType> { EventType.RENDER_IMAGE }; }
     }
 }

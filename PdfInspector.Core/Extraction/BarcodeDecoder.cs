@@ -1,5 +1,4 @@
-﻿using PdfInspector.Core.Extraction;
-using PdfInspector.Domain.Model;
+﻿using PdfInspector.Domain.Model;
 using SimpleBase;
 using System;
 using System.Collections.Generic;
@@ -8,9 +7,9 @@ using System.Text;
 using System.Threading.Tasks;
 using Decoder = SevenZip.Compression.LZMA.Decoder;
 
-namespace PdfInspector.Core.Parsing
+namespace PdfInspector.Core.Extraction
 {
-    public static class QrDecoder
+    public static class BarcodeDecoder
     {
 
         public static InspectorBarcode ParseQrCodeData(string qrText)
@@ -222,7 +221,7 @@ namespace PdfInspector.Core.Parsing
                 var lines = qrText.Split(new[] { '\n' }, StringSplitOptions.None);
 
                 // Helper to safely get a line
-                string? GetLine(int index) => (lines.Length > index) ? lines[index] : null;
+                string? GetLine(int index) => lines.Length > index ? lines[index] : null;
 
                 return new UpnQrData
                 {

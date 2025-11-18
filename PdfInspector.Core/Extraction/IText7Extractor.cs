@@ -54,10 +54,10 @@ namespace PdfInspector.Core.Extraction
             // You can also add GC.SuppressFinalize(this);
         }
 
-        public IReadOnlyList<TextSpan> GetTextSpans(int? page = null)
+        public IReadOnlyList<TextSpan> CaptureTextSpans(int? page = null)
         {
             var result = new List<TextSpan>();
-            var processor = new PdfCanvasProcessor(new TextListener(result));
+            var processor = new PdfCanvasProcessor(new TextCaptureListener(result));
             if (page is int one)
             {
                 processor.ProcessPageContent(pdf.GetPage(one));
@@ -176,7 +176,7 @@ namespace PdfInspector.Core.Extraction
                                 foreach (var barcode in barcodes)
                                 {
                                     if (string.IsNullOrEmpty(barcode.Text)) continue;
-                                    InspectorBarcode? decoded = QrDecoder.ParseQrCodeData(barcode.Text);
+                                    InspectorBarcode? decoded = BarcodeDecoder.ParseQrCodeData(barcode.Text);
                                     if (decoded != null)
                                     {
                                         currentPage.Barcodes.Add(decoded);
@@ -261,7 +261,7 @@ namespace PdfInspector.Core.Extraction
                         foreach (var barcode in barcodes)
                         {
                             if (string.IsNullOrEmpty(barcode.Text)) continue;
-                            InspectorBarcode? decoded = QrDecoder.ParseQrCodeData(barcode.Text);
+                            InspectorBarcode? decoded = BarcodeDecoder.ParseQrCodeData(barcode.Text);
                             if (decoded != null)
                             {
                                 barcodesFound.Add(decoded);
@@ -313,7 +313,7 @@ namespace PdfInspector.Core.Extraction
                                             var iv = new ImageView(img.GetPixels(), img.Info.Width, img.Info.Height, ZXingCpp.ImageFormat.Lum);
                                             var barcodeText = barcodeReader.From(iv);
                                             if (barcodeText != null && barcodeText.Length > 0)
-                                                decoded = QrDecoder.ParseQrCodeData(barcodeText[0].Text);
+                                                decoded = BarcodeDecoder.ParseQrCodeData(barcodeText[0].Text);
                                         }
                                     }
                                 }
@@ -368,7 +368,7 @@ namespace PdfInspector.Core.Extraction
         /// </summary>
 
         // ---------------- internal listener for text ----------------
-
+/*
         private sealed class TextListener : IEventListener
         {
             private readonly List<TextSpan> _out;
@@ -399,5 +399,6 @@ namespace PdfInspector.Core.Extraction
 
             public ICollection<EventType> GetSupportedEvents() => new[] { EventType.RENDER_TEXT };
         }
+*/
     }
 }
