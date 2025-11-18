@@ -14,13 +14,13 @@ namespace PdfInspector.Domain
             if (context?.Instance is not Element current) 
                 return new(Array.Empty<string>());
 
-            var tpl = PdfTemplate.Current;
+            PdfTemplate? tpl = PdfTemplate.Current;
             if (tpl is null) return new(Array.Empty<string>());
 
             // look on the same page
-            var pageList = tpl.ForPage(current.PageNumber);
+            List<Element> pageList = tpl.ForPage(current.PageNumber);
 
-            var options = pageList
+            List<string> options = pageList
                 .Where(r => r.Type is ElementType.Section or ElementType.Table)
                 .Where(c => c.Contains(current))    // Option 1: only surrounding containers
                 .Select(c => c.Name)
@@ -39,7 +39,7 @@ namespace PdfInspector.Domain
             if (context?.Instance is not Element current) 
                 return base.ConvertFrom(context, culture, value);
 
-            var tpl = PdfTemplate.Current;
+            PdfTemplate? tpl = PdfTemplate.Current;
             if (tpl is null) 
                 return base.ConvertFrom(context, culture, value);
 
@@ -51,7 +51,7 @@ namespace PdfInspector.Domain
                 return "(none)";
             }
 
-            var parent = tpl.ForPage(current.PageNumber)
+            Element? parent = tpl.ForPage(current.PageNumber)
                             .FirstOrDefault(p => p.Name == name && (p.Type is ElementType.Section or ElementType.Table));
             if (parent != null)
             {

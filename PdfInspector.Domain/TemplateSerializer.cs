@@ -1,9 +1,5 @@
 ﻿using Microsoft.VisualBasic.FileIO;
 using PdfInspector.Domain.Model;
-using System;
-using System.Collections.Generic;
-using System.IO;
-using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -77,7 +73,7 @@ namespace PdfInspector.Domain
         // ----- SAVE (TemplateModel -> Preferred hierarchical) -----
         public static string ToPreferredJson(PdfTemplate model)
         {
-            var dto = new TemplatePreferredDto
+            TemplatePreferredDto dto = new TemplatePreferredDto
             {
                 MinimalHeightNewItem = model.MinimalHeightNewItem,
                 MinimalWidthNewItem = model.MinimalWidthNewItem,
@@ -85,13 +81,13 @@ namespace PdfInspector.Domain
                 Pages = new Dictionary<string, PageDto>()
             };
 
-            foreach (var kv in model.Pages)
+            foreach (KeyValuePair<int, TemplatePage> kv in model.Pages)
             {
-                var pageIndexStr = kv.Key.ToString();
-                var templatePage = kv.Value;
-                var rects = templatePage.Elements;
+                string pageIndexStr = kv.Key.ToString();
+                TemplatePage templatePage = kv.Value;
+                List<Element> rects = templatePage.Elements;
 
-                var pageDto = new PageDto
+                PageDto pageDto = new PageDto
                 {
                     Width = templatePage.Width,
                     Height = templatePage.Height,
@@ -100,11 +96,11 @@ namespace PdfInspector.Domain
                 };
 
                 // Sections on this page
-                var sections = rects.Where(r => r.Type == ElementType.Section).ToList();
+                List<Element> sections = rects.Where(r => r.Type == ElementType.Section).ToList();
 
-                foreach (var s in sections)
+                foreach (Element? s in sections)
                 {
-                    var sec = new SectionDto
+                    SectionDto sec = new SectionDto
                     {
                         Left = s.Left,
                         Top = s.Top,
@@ -118,10 +114,10 @@ namespace PdfInspector.Domain
                     };
 
                     // Children = all non-section rects with ParentId == this section
-                    var kids = rects.Where(r => r.Type != ElementType.Section && r.ParentId == s.Id)
+                    IOrderedEnumerable<Element> kids = rects.Where(r => r.Type != ElementType.Section && r.ParentId == s.Id)
                                     .OrderBy(r => r.Type).ThenBy(r => r.Name);
 
-                    foreach (var k in kids)
+                    foreach (Element? k in kids)
                     {
                         sec.Elements.Add(new ElementDto
                         {
@@ -150,33 +146,33 @@ namespace PdfInspector.Domain
         // ----- LOAD (Preferred hierarchical -> TemplateModel) -----
         public static PdfTemplate FromPreferredJson(string json)
         {
-            var dto = JsonSerializer.Deserialize<TemplatePreferredDto>(json, JsonOpts)
+            TemplatePreferredDto dto = JsonSerializer.Deserialize<TemplatePreferredDto>(json, JsonOpts)
                       ?? new TemplatePreferredDto();
 
-            var model = new PdfTemplate
+            PdfTemplate model = new PdfTemplate
             {
                 MinimalHeightNewItem = dto.MinimalHeightNewItem,
                 MinimalWidthNewItem = dto.MinimalWidthNewItem,
                 AcroFormFields = dto.AcroFormFields
             };
 
-            foreach (var kv in dto.Pages)
+            foreach (KeyValuePair<string, PageDto> kv in dto.Pages)
             {
-                if (!int.TryParse(kv.Key, out var page)) continue;
-                var pageDto = kv.Value;
-                var sections = pageDto.Sections ?? new List<SectionDto>();
+                if (!int.TryParse(kv.Key, out int page)) continue;
+                PageDto pageDto = kv.Value;
+                List<SectionDto> sections = pageDto.Sections ?? new List<SectionDto>();
 
-                var templatePage = model.GetPage(page); // Ensure this method exists in your PdfTemplate
+                TemplatePage templatePage = model.GetPage(page); // Ensure this method exists in your PdfTemplate
                 templatePage.Width = pageDto.Width;
                 templatePage.Height = pageDto.Height;
                 templatePage.Barcodes = pageDto.Barcodes;
 
-                var list = templatePage.Elements;
+                List<Element> list = templatePage.Elements;
 
                 // Sections first
-                foreach (var s in sections)
+                foreach (SectionDto s in sections)
                 {
-                    var sec = new Element
+                    Element sec = new Element
                     {
                         Left = s.Left,
                         Top = s.Top,
@@ -192,11 +188,11 @@ namespace PdfInspector.Domain
                 }
 
                 // Then children of sections
-                foreach (var s in sections)
+                foreach (SectionDto s in sections)
                 {
-                    foreach (var k in s.Elements ?? Enumerable.Empty<ElementDto>())
+                    foreach (ElementDto k in s.Elements ?? Enumerable.Empty<ElementDto>())
                     {
-                        var child = new Element
+                        Element child = new Element
                         {
                             Left = k.Left,
                             Top = k.Top,
@@ -226,7 +222,7 @@ namespace PdfInspector.Domain
             }
             try
             {
-                var flat = JsonSerializer.Deserialize<PdfTemplate>(json, new JsonSerializerOptions
+                PdfTemplate? flat = JsonSerializer.Deserialize<PdfTemplate>(json, new JsonSerializerOptions
                 {
                     PropertyNameCaseInsensitive = true,
                     ReadCommentHandling = JsonCommentHandling.Skip,

@@ -32,7 +32,7 @@ namespace PdfInspector.Domain.Model
 
         public TemplatePage GetPage(int page)
         {
-            if (!Pages.TryGetValue(page, out var templatePage))
+            if (!Pages.TryGetValue(page, out TemplatePage? templatePage))
             {
                 templatePage = new TemplatePage { Page = page };
                 Pages[page] = templatePage;
@@ -42,7 +42,7 @@ namespace PdfInspector.Domain.Model
 
         public List<Element> ForPage(int page)
         {
-            if (!Pages.TryGetValue(page, out var templatePage))
+            if (!Pages.TryGetValue(page, out TemplatePage? templatePage))
             {
                 templatePage = new TemplatePage { Page = page };
                 Pages[page] = templatePage;

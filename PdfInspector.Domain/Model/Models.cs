@@ -128,7 +128,7 @@ namespace PdfInspector.Domain.Model
             get => string.IsNullOrEmpty(ParentName) ? "(none)" : ParentName!;
             set
             {
-                var tpl = PdfTemplate.Current;
+                PdfTemplate? tpl = PdfTemplate.Current;
                 if (tpl == null) return;
 
                 if (string.IsNullOrWhiteSpace(value) || value == "(none)")
@@ -138,8 +138,8 @@ namespace PdfInspector.Domain.Model
                     return;
                 }
 
-                var pageList = tpl.ForPage(PageNumber);
-                var parent = pageList.FirstOrDefault(p =>
+                List<Element> pageList = tpl.ForPage(PageNumber);
+                Element? parent = pageList.FirstOrDefault(p =>
                     p.Name == value && p.Type is ElementType.Section or ElementType.Table);
 
                 if (parent != null)

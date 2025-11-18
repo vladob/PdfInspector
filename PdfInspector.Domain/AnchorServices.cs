@@ -18,13 +18,13 @@ namespace PdfInspector.Domain
 
         public override StandardValuesCollection GetStandardValues(ITypeDescriptorContext context)
         {
-            var owner = (context?.Instance as ElementProps)?.Owner;
-            var items = AnchorServices.GetCurrentPageItems?.Invoke() ?? Enumerable.Empty<Element>();
-            var containerId = owner?.ParentId;
+            Element? owner = (context?.Instance as ElementProps)?.Owner;
+            IEnumerable<Element> items = AnchorServices.GetCurrentPageItems?.Invoke() ?? Enumerable.Empty<Element>();
+            string? containerId = owner?.ParentId;
 
             // The PropertyGrid expects values of the same type as the property: string (IDs).
             // First entry is null => "(none)" via ConvertTo below.
-            var ids = items
+            List<string?> ids = items
                 .Where(x => x.ParentId == containerId && x.Id != owner?.Id) // same container, not self
                 .OrderBy(x => x.Name)
                 .Select(x => x.Id)
@@ -42,11 +42,11 @@ namespace PdfInspector.Domain
         {
             if (destinationType == typeof(string))
             {
-                var id = value as string;
+                string? id = value as string;
                 if (string.IsNullOrEmpty(id)) return "(none)";
 
-                var items = AnchorServices.GetCurrentPageItems?.Invoke() ?? Enumerable.Empty<Element>();
-                var match = items.FirstOrDefault(x => x.Id == id);
+                IEnumerable<Element> items = AnchorServices.GetCurrentPageItems?.Invoke() ?? Enumerable.Empty<Element>();
+                Element? match = items.FirstOrDefault(x => x.Id == id);
                 return match != null ? $"{match.Type}: {match.Name}" : "(none)";
             }
             return base.ConvertTo(context, culture, value, destinationType);
@@ -58,15 +58,15 @@ namespace PdfInspector.Domain
 
         public override object? ConvertFrom(ITypeDescriptorContext context, CultureInfo culture, object value)
         {
-            var s = value as string;
+            string? s = value as string;
             if (string.IsNullOrWhiteSpace(s) || s == "(none)") return null;
 
-            var items = AnchorServices.GetCurrentPageItems?.Invoke() ?? Enumerable.Empty<Element>();
+            IEnumerable<Element> items = AnchorServices.GetCurrentPageItems?.Invoke() ?? Enumerable.Empty<Element>();
             // exact id match?
             if (items.Any(x => x.Id == s)) return s;
 
             // label match? (“Type: Name”)
-            var match = items.FirstOrDefault(x => $"{x.Type}: {x.Name}".Equals(s, StringComparison.OrdinalIgnoreCase));
+            Element? match = items.FirstOrDefault(x => $"{x.Type}: {x.Name}".Equals(s, StringComparison.OrdinalIgnoreCase));
             return match?.Id ?? s;
         }
     }

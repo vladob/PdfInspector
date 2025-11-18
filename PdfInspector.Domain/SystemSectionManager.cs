@@ -14,10 +14,10 @@ namespace PdfInspector.Domain
         /// </summary>
         public static Element GetOrCreate(PdfTemplate template, int pageNumber, RetrievalKind kind, SizeF pageSize)
         {
-            var items = template.ForPage(pageNumber); // <-- work with the page list
-            var name = GetSystemName(kind);
+            List<Element> items = template.ForPage(pageNumber); // <-- work with the page list
+            string name = GetSystemName(kind);
 
-            var section = items
+            Element? section = items
                 .OfType<Element>()
                 .FirstOrDefault(e => e.IsSystemContainer && e.Name == name);
 
@@ -45,10 +45,10 @@ namespace PdfInspector.Domain
         /// </summary>
         public static void Clear(PdfTemplate template, int pageNumber, RetrievalKind kind)
         {
-            var items = template.ForPage(pageNumber); // <-- page list
-            var name = GetSystemName(kind);
+            List<Element> items = template.ForPage(pageNumber); // <-- page list
+            string name = GetSystemName(kind);
 
-            var sys = items
+            Element? sys = items
                 .OfType<Element>()
                 .FirstOrDefault(e => e.IsSystemContainer && e.Name == name);
 
@@ -59,17 +59,5 @@ namespace PdfInspector.Domain
                                  !re.IsSystemContainer &&
                                  re.ParentId == sys.Id);
         }
-/*
-        public enum RetrievalKind
-        {
-            None = 0,
-            LineH,
-            LineV,
-            Rectangle,
-            ClosedArea,
-            TextBounds,
-            ConsolidatedLines
-        }
-*/
     }
 }
