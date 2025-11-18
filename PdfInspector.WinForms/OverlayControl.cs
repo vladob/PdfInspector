@@ -17,7 +17,7 @@ namespace PdfInspector.WinForms
         public string? ActiveSectionId { get; set; }
 
         // Selection
-        private readonly HashSet<string> _selectionIds = new();
+        private readonly HashSet<string> _selectionIds = [];
         private Element? _primary;
 
         // Drag/resize state
@@ -101,7 +101,8 @@ namespace PdfInspector.WinForms
             TabStop = true;
         }
 
-        public void SetDocument(PdfDocument doc) => Invalidate();
+        //public void SetDocument(PdfDocument doc) => Invalidate();
+        public void SetDocument() => Invalidate();
 
         public void SetTemplate(PdfTemplate template)
         {
@@ -116,7 +117,7 @@ namespace PdfInspector.WinForms
             get
             {
                 int page = _renderer.Page + 1;
-                return _template.ForPage(page).Where(r => _selectionIds.Contains(r.Id)).ToList();
+                return [.. _template.ForPage(page).Where(r => _selectionIds.Contains(r.Id))];
             }
         }
 
@@ -124,7 +125,7 @@ namespace PdfInspector.WinForms
         public List<Element> GetSectionsOnCurrentPage()
         {
             int page = _renderer.Page + 1;
-            List<Element> sec = _template.ForPage(page).Where(r => r.Type == ElementType.Section).OrderBy(r => r.Name).ToList();
+            List<Element> sec = [.. _template.ForPage(page).Where(r => r.Type == ElementType.Section).OrderBy(r => r.Name)];
             return sec;
         }
 
@@ -134,7 +135,7 @@ namespace PdfInspector.WinForms
             // Clear selection if it no longer fits the active section filter
             if (Mode == EditorMode.Elements && ActiveSectionId != null)
             {
-                HashSet<string> allowed = PageElementsFiltered().Select(r => r.Id).ToHashSet();
+                HashSet<string> allowed = [.. PageElementsFiltered().Select(r => r.Id)];
                 if (_selectionIds.Any(id => !allowed.Contains(id)))
                 {
                     _selectionIds.Clear(); _primary = null; SelectionChanged?.Invoke(null);
@@ -187,7 +188,7 @@ namespace PdfInspector.WinForms
             else if (e.Control && e.KeyCode == Keys.D)
             {
                 List<Element> master = MasterListForCurrentPage();
-                List<Element> copies = new List<Element>();
+                List<Element> copies = [];
                 foreach (Element r in SelectedEntities)
                 {
                     Element copy = CloneRect(r);
@@ -219,7 +220,7 @@ namespace PdfInspector.WinForms
             if (_renderer.Document == null) return;
             Focus();
 
-            (HandleHit hit, Element hitRect) = HitTestFiltered(e.Location);
+            (HandleHit hit, Element? hitRect) = HitTestFiltered(e.Location);
 
             // Multi-select (Shift-click)
             if ((ModifierKeys & Keys.Shift) == Keys.Shift)
@@ -229,7 +230,7 @@ namespace PdfInspector.WinForms
                     if (_selectionIds.Contains(hitRect.Id)) _selectionIds.Remove(hitRect.Id);
                     else _selectionIds.Add(hitRect.Id);
 
-                    _primary = _selectionIds.Count == 1 ? SelectedEntities.First() : null;
+                    _primary = _selectionIds.Count == 1 ? SelectedEntities[0] : null;
                     SelectionChanged?.Invoke(_primary);
                     Invalidate();
                 }
@@ -283,7 +284,7 @@ namespace PdfInspector.WinForms
 
             ElementType newType = Mode == EditorMode.Sections ? ElementType.Section : ElementType.Placeholder;
 
-            Element rNew = new Element
+            Element rNew = new()
             {
                 Left = pdfPt.Left,
                 Right = pdfPt.Left + 1,
@@ -367,7 +368,8 @@ namespace PdfInspector.WinForms
             }
 
             // cursor feedback
-            (HandleHit hit, Element _) = HitTestFiltered(e.Location);
+            //(HandleHit hit, Element? hitRect) = HitTestFiltered(e.Location);
+            (HandleHit hit, Element? hitRect) = HitTestFiltered(e.Location);
             Cursor = hit switch
             {
                 HandleHit.Move => Cursors.SizeAll,
@@ -389,6 +391,8 @@ namespace PdfInspector.WinForms
 
                 // Round all selected to integers
                 foreach (Element r in SelectedEntities) RoundToInt(r);
+                if (_primary == null)
+                    return;
 
                 if (_primary.BrandNew && (_primary.Width < _template.MinimalWidthNewItem || _primary.Height < _template.MinimalHeightNewItem))
                 {
@@ -412,7 +416,7 @@ namespace PdfInspector.WinForms
 
                 if (Mode == EditorMode.Elements && !string.IsNullOrEmpty(ActiveSectionId))
                 {
-                    HashSet<string> allowed = PageElementsFiltered().Select(r => r.Id).ToHashSet();
+                    HashSet<string> allowed = [.. PageElementsFiltered().Select(r => r.Id)];
                     if (_selectionIds.RemoveWhere(id => !allowed.Contains(id)) > 0)
                     {
                         _primary = _selectionIds.Count == 1 ? _template.FindById(_selectionIds.First()) : null;
@@ -448,9 +452,9 @@ namespace PdfInspector.WinForms
             foreach (Element? sec in all.Where(r => r.Type == ElementType.Section))
             {
                 Rectangle rect = PdfToScreen(sec);
-                using Pen thin = new Pen(Color.Gray, 1f) { DashStyle = System.Drawing.Drawing2D.DashStyle.Dash };
+                using Pen thin = new(Color.Gray, 1f) { DashStyle = System.Drawing.Drawing2D.DashStyle.Dash };
                 e.Graphics.DrawRectangle(thin, rect);
-                using Font font = new Font(FontFamily.GenericSansSerif, 8f);
+                using Font font = new(FontFamily.GenericSansSerif, 8f);
                 //e.Graphics.DrawString($"Section: {sec.Name}", font, Brushes.DimGray, rect.Left + 3, rect.Top + 3);
             }
 
@@ -473,7 +477,7 @@ namespace PdfInspector.WinForms
         private void DrawDimMaskOutside(Graphics g, Rectangle inner)
         {
             Rectangle pb = GetPageBoundsOnScreen();
-            using SolidBrush mask = new SolidBrush(Color.FromArgb(96, Color.Black));
+            using SolidBrush mask = new(Color.FromArgb(96, Color.Black));
             // top
             g.FillRectangle(mask, new Rectangle(pb.Left, pb.Top, pb.Width, inner.Top - pb.Top));
             // bottom
@@ -499,7 +503,7 @@ namespace PdfInspector.WinForms
             Rectangle rect = PdfToScreen(r);
             (Color fillCol, Pen strokePen) = ColorsFor(r.Type, selected);
 
-            using SolidBrush fill = new SolidBrush(Color.FromArgb(selected ? 96 : 64, fillCol));
+            using SolidBrush fill = new(Color.FromArgb(selected ? 96 : 64, fillCol));
 
             g.FillRectangle(fill, rect);
             g.DrawRectangle(strokePen, rect);
@@ -546,7 +550,7 @@ namespace PdfInspector.WinForms
             };
         }
 
-        private void DrawHandles(Graphics g, Rectangle r)
+        private static void DrawHandles(Graphics g, Rectangle r)
         {
             foreach (Point p in HandlePoints(r))
                 g.FillRectangle(Brushes.DeepSkyBlue, new Rectangle(p.X - HandlePx / 2, p.Y - HandlePx / 2, HandlePx, HandlePx));
@@ -574,7 +578,7 @@ namespace PdfInspector.WinForms
                 Rectangle rect = PdfToScreen(r);
 
                 // Allow handles only for single selection (same UX as before)
-                Point[] points = HandlePoints(rect).ToArray();
+                Point[] points = [.. HandlePoints(rect)];
                 if (_selectionIds.Count <= 1)
                 {
                     if (Near(screenPt, points[0])) return (HandleHit.NW, r);
@@ -595,7 +599,7 @@ namespace PdfInspector.WinForms
         private static bool Near(Point p, Point c)
             => Math.Abs(p.X - c.X) <= HandlePx && Math.Abs(p.Y - c.Y) <= HandlePx;
 
-        private IEnumerable<Point> HandlePoints(Rectangle r)
+        private static IEnumerable<Point> HandlePoints(Rectangle r)
         {
             yield return new Point(r.Left, r.Top);                  // NW
             yield return new Point(r.Left + r.Width / 2, r.Top);    // N
@@ -679,7 +683,7 @@ namespace PdfInspector.WinForms
         }
 
         private static Element CloneRect(Element r) =>
-            new Element
+            new()
             {
                 Left = r.Left,
                 Right = r.Right,
@@ -716,7 +720,7 @@ namespace PdfInspector.WinForms
             RoundToInt(r);
         }
 
-        private void EnsureUniqueNameScoped(List<Element> pageList, Element r)
+        private static void EnsureUniqueNameScoped(List<Element> pageList, Element r)
         {
             // Sections: unique among sections on this page
             if (r.Type == ElementType.Section)
@@ -749,11 +753,9 @@ namespace PdfInspector.WinForms
             int page = _renderer.Page + 1;
             List<Element> list = _template.ForPage(page);
 
-            List<Element> containers = list
-                .Where(r => r.Type is ElementType.Section or ElementType.Table)
-                .ToList();
+            List<Element> containers = [.. list.Where(r => r.Type is ElementType.Section or ElementType.Table)];
 
-            List<Element> targets = list.Where(r => r.Type != ElementType.Section && r.Type != ElementType.Table && r.ParentId is null).ToList();
+            List<Element> targets = [.. list.Where(r => r.Type != ElementType.Section && r.Type != ElementType.Table && r.ParentId is null)];
 
             foreach (Element? child in targets)
             {
@@ -782,14 +784,14 @@ namespace PdfInspector.WinForms
         {
 
             SizeF pageSize = _renderer.Document!.PageSizes[_renderer.Page];
-
+            /*
             double scaleOrg = _renderer.ZoomMode switch
             {
                 PdfViewerZoomMode.FitWidth => _renderer.ClientSize.Width / pageSize.Width,
                 PdfViewerZoomMode.FitHeight => _renderer.ClientSize.Height / pageSize.Height,
                 PdfViewerZoomMode.FitBest => Math.Min(_renderer.ClientSize.Width / pageSize.Width,_renderer.ClientSize.Height / pageSize.Height),_ => 1.0
             };
-
+            */
             double scale = _renderer.ZoomMode switch
             {
                 PdfViewerZoomMode.FitWidth => (_renderer.ClientSize.Width - 16) / pageSize.Width,
@@ -860,7 +862,7 @@ namespace PdfInspector.WinForms
             return Rectangle.FromLTRB(x1, y1, x2, y2);
         }
 
-        private void ClampToSection(Element r, Element sec)
+        private static void ClampToSection(Element r, Element sec)
         {
             // clamp coordinates to be within the section bounds
             r.Left = Math.Max(sec.Left, Math.Min(r.Left, sec.Right));

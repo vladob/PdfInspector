@@ -6,12 +6,8 @@ using PdfInspector.Domain.Model;
 namespace PdfInspector.Core.Parsing
 {
 
-    public class TextCaptureListener : IEventListener
+    public class TextCaptureListener(List<TextSpan> sink) : IEventListener
     {
-        private readonly List<TextSpan> _out;
-
-        public TextCaptureListener(List<TextSpan> sink) => _out = sink;
-
         public void EventOccurred(IEventData data, EventType type)
         {
             if (type != EventType.RENDER_TEXT)
@@ -31,10 +27,10 @@ namespace PdfInspector.Core.Parsing
             // Note: iText7 doesn't expose page number here; your PathCaptureListener
             // tracks page externally. If you need page per span, process per page and pass it in.
             // For now we set Page = 0 to mean "unknown / current".
-            _out.Add(new TextSpan(tri.GetText(), left, bottom, right, top, 0));
+            sink.Add(new TextSpan(tri.GetText(), left, bottom, right, top, 0));
         }
 
-        public ICollection<EventType> GetSupportedEvents() => new[] { EventType.RENDER_TEXT };
+        public ICollection<EventType> GetSupportedEvents() => [EventType.RENDER_TEXT];
     }
 
 }

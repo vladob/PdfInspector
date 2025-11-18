@@ -6,7 +6,7 @@ using iText.Kernel.Pdf.Xobject;
 using System.Diagnostics;
 using System.Drawing;
 
-namespace PdfInspector.Core.Extraction
+namespace PdfInspector.Core.Parsing
 {
     /// <summary>
     /// An iText 7 event listener that captures all images rendered on a page
@@ -17,7 +17,7 @@ namespace PdfInspector.Core.Extraction
         public int imageMaxWidth = 4000;
         public int imageMaxHeight = 4000;
 
-        public List<Bitmap> Images { get; } = new List<Bitmap>();
+        public List<Bitmap> Images { get; } = [];
 
         public void EventOccurred(IEventData data, EventType type)
         {
@@ -44,12 +44,10 @@ namespace PdfInspector.Core.Extraction
                 byte[] imageBytes = imageObject.GetImageBytes();
                 if (imageBytes != null)
                 {
-                    using (MemoryStream ms = new MemoryStream(imageBytes))
-                    {
-                        Bitmap bitmap = new Bitmap(ms);
-                        Images.Add(new Bitmap(bitmap)); // Add a copy
-                        bitmap.Dispose();
-                    }
+                    using MemoryStream ms = new(imageBytes);
+                    Bitmap bitmap = new(ms);
+                    Images.Add(new Bitmap(bitmap)); // Add a copy
+                    bitmap.Dispose();
                 }
             }
             catch (Exception ex)
@@ -64,28 +62,26 @@ namespace PdfInspector.Core.Extraction
                 try
                 {
                     // Check if the mask is a valid image
-                    PdfImageXObject maskXObject = new PdfImageXObject(maskStream);
+                    PdfImageXObject maskXObject = new(maskStream);
                     byte[] maskBytes = maskXObject.GetImageBytes();
 
                     if (maskBytes != null)
                     {
-                        using (MemoryStream ms = new MemoryStream(maskBytes))
-                        {
-                            Bitmap maskBitmap = new Bitmap(ms);
-                            Images.Add(new Bitmap(maskBitmap)); // Add a copy
-                            maskBitmap.Dispose();
-                        }
-                       //Debug.WriteLine("Successfully extracted SMask as image.");
+                        using MemoryStream ms = new(maskBytes);
+                        Bitmap maskBitmap = new(ms);
+                        Images.Add(new Bitmap(maskBitmap)); // Add a copy
+                        maskBitmap.Dispose();
+                        //Debug.WriteLine("Successfully extracted SMask as image.");
                     }
                 }
                 catch (Exception ex)
                 {
                     // It's a mask, but not an image. Ignore.
-                    //Debug.WriteLine($"Failed to parse SMask as image: {ex.Message}");
+                    Debug.WriteLine($"Failed to parse SMask as image: {ex.Message}");
                 }
             }
         }
 
-        public ICollection<EventType> GetSupportedEvents() { return new List<EventType> { EventType.RENDER_IMAGE }; }
+        public ICollection<EventType> GetSupportedEvents() { return [EventType.RENDER_IMAGE]; }
     }
 }

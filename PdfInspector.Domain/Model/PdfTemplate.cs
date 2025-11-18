@@ -15,10 +15,10 @@ namespace PdfInspector.Domain.Model
         public IDictionary<string, string> AcroFormFields { get; set; } = new Dictionary<string, string>();
 
         [JsonPropertyName("pages")]
-        public Dictionary<int, TemplatePage> Pages { get; set; } = new();
+        public Dictionary<int, TemplatePage> Pages { get; set; } = [];
 
-        [JsonIgnore]
-        public static PdfTemplate? Current { get; private set; }
+        //[JsonIgnore]
+        //public static PdfTemplate? Current { get; private set; }
         [JsonIgnore]
 
         public int MinimalHeightNewItem { get; set; } = 8;
@@ -27,7 +27,12 @@ namespace PdfInspector.Domain.Model
 
         public PdfTemplate()
         {
-            Current = this;
+            Name = "Unnamed Template";
+        }
+
+        public PdfTemplate(string name)
+        {
+            Name = name;
         }
 
         public TemplatePage GetPage(int page)
@@ -76,7 +81,7 @@ namespace PdfInspector.Domain.Model
         [JsonIgnore]
         public SizeF Size
         {
-            get => new SizeF(Width, Height);
+            get => new(Width, Height);
             set
             {
                 Width = value.Width;
@@ -85,10 +90,10 @@ namespace PdfInspector.Domain.Model
         }
 
         [JsonPropertyName("elements")]
-        public List<Element> Elements { get; set; } = new List<Element>();
+        public List<Element> Elements { get; set; } = [];
 
         [JsonPropertyName("barcodes")]
-        public List<InspectorBarcode> Barcodes { get; set; } = new List<InspectorBarcode>();
+        public List<InspectorBarcode> Barcodes { get; set; } = [];
 
     }
 

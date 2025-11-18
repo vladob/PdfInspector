@@ -10,7 +10,8 @@
             MessageBoxIcon icon = MessageBoxIcon.None,
             MessageBoxDefaultButton defaultButton = MessageBoxDefaultButton.Button1)
         {
-            using Form dlg = BuildMessageDialog(owner, text, caption, buttons, icon, defaultButton);
+            //using Form dlg = BuildMessageDialog(owner, text, caption, buttons, icon, defaultButton);
+            using Form dlg = BuildMessageDialog(text, caption, buttons, icon, defaultButton);
 
             // Size to content first (so we can center precisely)
             dlg.AutoSize = true;
@@ -44,14 +45,14 @@
         // ---------- Internals ----------
 
         private static Form BuildMessageDialog(
-            Form owner,
+            //Form owner,
             string text,
             string caption,
             MessageBoxButtons buttons,
             MessageBoxIcon icon,
             MessageBoxDefaultButton defaultButton)
         {
-            Form dlg = new Form
+            Form dlg = new()
             {
                 Text = caption ?? string.Empty,
                 MinimizeBox = false,
@@ -65,7 +66,7 @@
             };
 
             // --- Layout root
-            TableLayoutPanel root = new TableLayoutPanel
+            TableLayoutPanel root = new()
             {
                 Dock = DockStyle.Fill,
                 ColumnCount = 2,
@@ -77,18 +78,18 @@
             root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));    // text & buttons
 
             // --- Icon
-            PictureBox pb = new PictureBox
+            PictureBox pb = new()
             {
                 SizeMode = PictureBoxSizeMode.CenterImage,
                 Margin = new Padding(0, 0, 12, 0),
-                Anchor = AnchorStyles.Top | AnchorStyles.Left
+                Anchor = AnchorStyles.Top | AnchorStyles.Left,
+                Image = IconToImage(icon)
             };
-            pb.Image = IconToImage(icon);
             if (pb.Image == null)
                 pb.Width = 0; // collapse column if no icon
 
             // --- Text
-            Label lbl = new Label
+            Label lbl = new()
             {
                 AutoSize = true,
                 MaximumSize = new Size(600, 0), // wrap long text
@@ -96,7 +97,7 @@
             };
 
             // --- Buttons panel
-            FlowLayoutPanel buttonsPanel = new FlowLayoutPanel
+            FlowLayoutPanel buttonsPanel = new()
             {
                 FlowDirection = FlowDirection.RightToLeft,
                 Dock = DockStyle.Fill,
@@ -128,9 +129,9 @@
             return dlg;
         }
 
-        private static Image IconToImage(MessageBoxIcon icon)
+        private static Bitmap? IconToImage(MessageBoxIcon icon)
         {
-            Icon sys = icon switch
+            Icon? sys = icon switch
             {
                 MessageBoxIcon.Information => SystemIcons.Information,
                 MessageBoxIcon.Warning => SystemIcons.Warning,
@@ -146,38 +147,38 @@
             // Create buttons with DialogResult semantics identical to MessageBox
             return buttons switch
             {
-                MessageBoxButtons.OK => new[]
-                {
+                MessageBoxButtons.OK =>
+                [
                 MakeButton("&OK", DialogResult.OK)
-            },
-                MessageBoxButtons.OKCancel => new[]
-                {
+            ],
+                MessageBoxButtons.OKCancel =>
+                [
                 MakeButton("&Cancel", DialogResult.Cancel),
                 MakeButton("&OK",     DialogResult.OK)
-            },
-                MessageBoxButtons.YesNo => new[]
-                {
+            ],
+                MessageBoxButtons.YesNo =>
+                [
                 MakeButton("&No",  DialogResult.No),
                 MakeButton("&Yes", DialogResult.Yes)
-            },
-                MessageBoxButtons.YesNoCancel => new[]
-                {
+            ],
+                MessageBoxButtons.YesNoCancel =>
+                [
                 MakeButton("&Cancel", DialogResult.Cancel),
                 MakeButton("&No",     DialogResult.No),
                 MakeButton("&Yes",    DialogResult.Yes)
-            },
-                MessageBoxButtons.RetryCancel => new[]
-                {
+            ],
+                MessageBoxButtons.RetryCancel =>
+                [
                 MakeButton("&Cancel", DialogResult.Cancel),
                 MakeButton("&Retry",  DialogResult.Retry)
-            },
-                MessageBoxButtons.AbortRetryIgnore => new[]
-                {
+            ],
+                MessageBoxButtons.AbortRetryIgnore =>
+                [
                 MakeButton("&Ignore", DialogResult.Ignore),
                 MakeButton("&Retry",  DialogResult.Retry),
                 MakeButton("&Abort",  DialogResult.Abort)
-            },
-                _ => new[] { MakeButton("&OK", DialogResult.OK) }
+            ],
+                _ => [MakeButton("&OK", DialogResult.OK)]
             };
         }
 

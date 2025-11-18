@@ -39,8 +39,8 @@ namespace PdfInspector.Core.Extraction
 
         public IReadOnlyList<TextSpan> CaptureTextSpans(int? page = null)
         {
-            List<TextSpan> result = new List<TextSpan>();
-            PdfCanvasProcessor processor = new PdfCanvasProcessor(new TextCaptureListener(result));
+            List<TextSpan> result = [];
+            PdfCanvasProcessor processor = new(new TextCaptureListener(result));
             if (page is int one)
             {
                 processor.ProcessPageContent(pdf.GetPage(one));
@@ -55,8 +55,8 @@ namespace PdfInspector.Core.Extraction
 
         public IReadOnlyList<VectorRect> GetRectangles(int? page = null)
         {
-            List<PathShape> shapes = PdfPathExtractor.Extract(pdf);
-            return new List<VectorRect>(); // placeholder until detection is implemented
+            //List<PathShape> shapes = PdfPathExtractor.Extract(pdf);
+            return []; // placeholder until detection is implemented
         }
 
         public XDocument? GetEmbeddedIsdoc()
@@ -90,14 +90,19 @@ namespace PdfInspector.Core.Extraction
                 string mime = stream?.GetAsName(PdfName.Subtype)?.ToString() ?? string.Empty;
 
                 // Accept ISDOC/XML
-                if ((bytes?.Length ?? 0) > 0 &&
-                    (fileName.EndsWith(".isdoc", StringComparison.OrdinalIgnoreCase)
-                     || fileName.EndsWith(".xml", StringComparison.OrdinalIgnoreCase)
-                     || mime.Contains("xml", StringComparison.OrdinalIgnoreCase)))
-                {
-                    string xmlText = DetectAndDecodeString(bytes);
-                    XDocument xdoc = XDocument.Parse(xmlText, LoadOptions.PreserveWhitespace);
-                    return xdoc;
+                if (bytes != null) { 
+                    if ((bytes?.Length ?? 0) > 0 &&
+                        (fileName.EndsWith(".isdoc", StringComparison.OrdinalIgnoreCase)
+                         || fileName.EndsWith(".xml", StringComparison.OrdinalIgnoreCase)
+                         || mime.Contains("xml", StringComparison.OrdinalIgnoreCase)))
+                    {
+                        if (bytes != null) // null check just to supress warning
+                        {
+                            string xmlText = DetectAndDecodeString(bytes);
+                            XDocument xdoc = XDocument.Parse(xmlText, LoadOptions.PreserveWhitespace);
+                            return xdoc;
+                        }
+                    }
                 }
             }
             return null;
@@ -118,11 +123,11 @@ namespace PdfInspector.Core.Extraction
 
         public void ExtractAllBarcodesFromPage(PdfTemplate template, int pageNo)
         {
-            BarcodeReader barcodeReader = new ZXingCpp.BarcodeReader() { Formats = BarcodeFormats.Any, TryInvert = true };
+            BarcodeReader barcodeReader = new() { Formats = BarcodeFormats.Any, TryInvert = true };
 
             TemplatePage currentPage = template.GetPage(pageNo); // Get the correct page from the template
-            ImageCaptureListener listener = new ImageCaptureListener(); // Create a new listener for this page
-            PdfCanvasProcessor processor = new PdfCanvasProcessor(listener);
+            ImageCaptureListener listener = new(); // Create a new listener for this page
+            PdfCanvasProcessor processor = new(listener);
 
             // Process the page content
             processor.ProcessPageContent(pdf.GetPage(pageNo));
@@ -136,7 +141,7 @@ namespace PdfInspector.Core.Extraction
                 using (bitmap) // Ensure bitmap is disposed
                 {
                     SKBitmap skBitmap;
-                    using (MemoryStream pngStream = new MemoryStream())
+                    using (MemoryStream pngStream = new())
                     {
                         bitmap.Save(pngStream, System.Drawing.Imaging.ImageFormat.Png);
                         pngStream.Position = 0;
@@ -147,23 +152,21 @@ namespace PdfInspector.Core.Extraction
 
                     using (skBitmap)
                     {
-                        using (SKBitmap img = skBitmap.Copy(SKColorType.Gray8))
+                        using SKBitmap img = skBitmap.Copy(SKColorType.Gray8);
+                        if (img == null) continue;
+
+                        ImageView iv = new(img.GetPixels(), img.Info.Width, img.Info.Height, ZXingCpp.ImageFormat.Lum);
+                        Barcode[] barcodes = barcodeReader.From(iv); // Scan for codes
+
+                        if (barcodes != null && barcodes.Length > 0)
                         {
-                            if (img == null) continue;
-
-                            ImageView iv = new ImageView(img.GetPixels(), img.Info.Width, img.Info.Height, ZXingCpp.ImageFormat.Lum);
-                            Barcode[] barcodes = barcodeReader.From(iv); // Scan for codes
-
-                            if (barcodes != null && barcodes.Length > 0)
+                            foreach (Barcode barcode in barcodes)
                             {
-                                foreach (Barcode barcode in barcodes)
+                                if (string.IsNullOrEmpty(barcode.Text)) continue;
+                                InspectorBarcode? decoded = BarcodeDecoder.ParseQrCodeData(barcode.Text);
+                                if (decoded != null)
                                 {
-                                    if (string.IsNullOrEmpty(barcode.Text)) continue;
-                                    InspectorBarcode? decoded = BarcodeDecoder.ParseQrCodeData(barcode.Text);
-                                    if (decoded != null)
-                                    {
-                                        currentPage.Barcodes.Add(decoded);
-                                    }
+                                    currentPage.Barcodes.Add(decoded);
                                 }
                             }
                         }

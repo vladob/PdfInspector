@@ -6,7 +6,7 @@ namespace PdfInspector.Core.Parsing
 {
     public class CompositeEventListener : IEventListener
     {
-        private readonly List<IEventListener> _listeners = new List<IEventListener>();
+        private readonly List<IEventListener> _listeners = [];
 
         public void AddListener(IEventListener listener)
         {
@@ -26,7 +26,7 @@ namespace PdfInspector.Core.Parsing
 
         public ICollection<EventType> GetSupportedEvents()
         {
-            HashSet<EventType> allEvents = new HashSet<EventType>();
+            HashSet<EventType> allEvents = [];
             foreach (IEventListener listener in _listeners)
             {
                 foreach (EventType evt in listener.GetSupportedEvents())

@@ -15,7 +15,7 @@ namespace PdfInspector.Core.Extraction
 
         public static List<CapturedShape> CaptureShapes(string pdfPath, int page)
         {
-            using PdfReader reader = new PdfReader(pdfPath);
+            using PdfReader reader = new(pdfPath);
 
             string ? password = null; // TODO: support password input
 
@@ -27,28 +27,26 @@ namespace PdfInspector.Core.Extraction
             PdfReader pdfReader = new(pdfPath, new ReaderProperties().SetPassword(passwordBytes));
             PdfDocument doc = new(pdfReader);
 
-            PathCaptureListener listener = new PathCaptureListener();
-            PdfCanvasProcessor proc = new PdfCanvasProcessor(listener);
+            PathCaptureListener listener = new();
+            PdfCanvasProcessor proc = new(listener);
             iText.Kernel.Geom.Rectangle pageSize = doc.GetPage(page).GetPageSize();
             listener.BeginPage(page);
             proc.ProcessPageContent(doc.GetPage(page));
 
             // Read from PathShape.Style (if it exists)
 
-            List<CapturedShape> shapes = listener.Shapes
-                .SelectMany(s => ClassifySegments(s, page)).ToList();
+            List<CapturedShape> shapes = [.. listener.Shapes.SelectMany(s => ClassifySegments(s, page))];
 
-            List<CapturedShape> distinct = shapes
-                .GroupBy(s => new { s.Kind, X = s.Bounds.X, Y = s.Bounds.Y, W = s.Bounds.Width, H = s.Bounds.Height })
-                .Select(g => g.First())
-                .ToList();
+            List<CapturedShape> distinct = [.. shapes
+                .GroupBy(s => new { s.Kind, s.Bounds.X, s.Bounds.Y, W = s.Bounds.Width, H = s.Bounds.Height })
+                .Select(g => g.First())];
 
-            bool IsNear(float a, float b, float eps = 2f) => Math.Abs(a - b) <= eps;
+            static bool IsNear(float a, float b, float eps = 2f) => Math.Abs(a - b) <= eps;
 
             float pageW = (float)pageSize.GetWidth();
             int pageH = (int)pageSize.GetHeight();
 
-            List<CapturedShape> filtered = distinct.Where(sh =>
+            List<CapturedShape> filtered = [.. distinct.Where(sh =>
             {
                 if (sh.Kind != ShapeKind.Rectangle) return true;
                 RectF b = sh.Bounds;
@@ -60,7 +58,7 @@ namespace PdfInspector.Core.Extraction
                 bool nearlyFullWidth = b.Width > pageW - 10 && b.X < 5 && (b.Y < 5 || b.Y + b.Height > pageH - 5);
                 bool nearlyFullHeight = b.Height > pageH - 10 && b.Y < 5 && (b.X < 5 || b.X + b.Width > pageW - 5);
                 return !(looksLikeFullPage || nearlyFullWidth || nearlyFullHeight);
-            }).ToList();
+            })];
 
             return filtered;
             //return shapes;
@@ -74,10 +72,9 @@ namespace PdfInspector.Core.Extraction
             int closeCount = s.Segments.Count(seg => seg.Op == PathOperation.ClosePath);
 
             // Gather coordinates only from MoveTo and LineTo (ignore ClosePath)
-            List<PointF> points = s.Segments
+            List<PointF> points = [.. s.Segments
                 .Where(seg => seg.Op == PathOperation.MoveTo || seg.Op == PathOperation.LineTo)
-                .Select(seg => new PointF(F(seg.X1), F(seg.Y1)))
-                .ToList();
+                .Select(seg => new PointF(F(seg.X1), F(seg.Y1)))];
 
             if (points.Count < 2)
                 yield break; // not enough to define rectangle
@@ -115,10 +112,10 @@ namespace PdfInspector.Core.Extraction
             height = top - bottom;
 
             // Create CapturedShape
-            RectF bounds = new RectF(left, bottom, width, height);
+            RectF bounds = new(left, bottom, width, height);
 
             (bool visible, float lw) = StyleInfo(s);
-            yield return new CapturedShape(page, kind, bounds, visible, lw, s.Segments.ToList());
+            yield return new CapturedShape(page, kind, bounds, visible, lw, [.. s.Segments]);
         }
 
         private static (bool Visible, float LineWidth) StyleInfo(PathShape s)

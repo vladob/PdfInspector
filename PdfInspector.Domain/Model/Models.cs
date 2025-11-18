@@ -78,8 +78,8 @@ namespace PdfInspector.Domain.Model
     public class PathShape
     {
         public int Page { get; init; }
-        public List<PathSegment> Segments { get; } = new();
-        public PathStyle Style { get; init; } = new PathStyle(1f, true, false, Array.Empty<float>(), 0f);
+        public List<PathSegment> Segments { get; } = [];
+        public PathStyle Style { get; init; } = new PathStyle(1f, true, false, [], 0f);
     }
 
     public record DetectedRect(
@@ -93,6 +93,9 @@ namespace PdfInspector.Domain.Model
 
     public class Element
     {
+        [JsonIgnore]
+        public PdfTemplate? OwnerTemplate { get; set; } 
+
         [Category("Misc"), JsonPropertyName("name")] public string Name { get; set; } = "";
 
         [Category("Misc"), JsonPropertyName("type")] public ElementType Type { get; set; }
@@ -128,8 +131,8 @@ namespace PdfInspector.Domain.Model
             get => string.IsNullOrEmpty(ParentName) ? "(none)" : ParentName!;
             set
             {
-                PdfTemplate? tpl = PdfTemplate.Current;
-                if (tpl == null) return;
+                //PdfTemplate? tpl = PdfTemplate.Current;
+                if (OwnerTemplate == null) return;
 
                 if (string.IsNullOrWhiteSpace(value) || value == "(none)")
                 {
@@ -138,7 +141,7 @@ namespace PdfInspector.Domain.Model
                     return;
                 }
 
-                List<Element> pageList = tpl.ForPage(PageNumber);
+                List<Element> pageList = OwnerTemplate.ForPage(PageNumber);
                 Element? parent = pageList.FirstOrDefault(p =>
                     p.Name == value && p.Type is ElementType.Section or ElementType.Table);
 
@@ -167,7 +170,7 @@ namespace PdfInspector.Domain.Model
         public ElementProps Props { get; set; } = new();
 
         [JsonPropertyName("elements")]
-        public List<Element> Elements { get; set; } = new List<Element>();
+        public List<Element> Elements { get; set; } = [];
 
         [JsonIgnore]
         public bool IsSystemContainer { get; set; } = false;

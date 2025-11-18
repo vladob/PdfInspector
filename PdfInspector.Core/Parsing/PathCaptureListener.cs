@@ -19,7 +19,7 @@ namespace PdfInspector.Core.Parsing
     {
         private const float SMALL_SHAPE_MAX_SIZE = 20.0f;
         private const int COMPLEX_SHAPE_MIN_SEGMENTS = 6;
-        private readonly List<PathShape> _currentPageShapes = new();
+        private readonly List<PathShape> _currentPageShapes = [];
         private int _pageIndex;
 
         /// <summary>Shapes from the current page only. Call BeginPage before processing each page, then read Shapes and clear if needed.</summary>
@@ -45,7 +45,7 @@ namespace PdfInspector.Core.Parsing
 
             PathRenderInfo info = (PathRenderInfo)data;
 
-            List<PathSegment> segments = new List<PathSegment>();
+            List<PathSegment> segments = [];
 
             // Enumerate subpaths and their segments; the segment API in 9.x exposes base points.
             iText.Kernel.Geom.Path path = info.GetPath();
@@ -61,18 +61,18 @@ namespace PdfInspector.Core.Parsing
             float lw = gs.GetLineWidth();         // 0 => invisible stroke
             float strokeAlpha = gs.GetStrokeOpacity();     // 0 => fully transparent
             float fillAlpha = gs.GetFillOpacity();       // 0 => fully transparent
-            iText.Kernel.Colors.Color fillColor = gs.GetFillColor();
-            iText.Kernel.Colors.Color strokeColor = gs.GetStrokeColor();
-            bool ctm = gs.GetCtm().ToString() != "0 0 0 0 0 0";   // crude check for non-empty color
+            //iText.Kernel.Colors.Color fillColor = gs.GetFillColor();
+            //iText.Kernel.Colors.Color strokeColor = gs.GetStrokeColor();
+            //bool ctm = gs.GetCtm().ToString() != "0 0 0 0 0 0";   // crude check for non-empty color
 
-            PathStyle style = new PathStyle(
+            PathStyle style = new(
                 LineWidth: lw,
                 Stroke: doStroke && lw > 0f && strokeAlpha > 0f,
                 Fill: doFill && fillAlpha > 0f,
-                DashArray: Array.Empty<float>(),
+                DashArray: [],
                 DashPhase: 0
             );
-
+            /*
             string opName = op switch
             {
                 PathRenderInfo.FILL => "FILL",
@@ -80,7 +80,7 @@ namespace PdfInspector.Core.Parsing
                 PathRenderInfo.NO_OP => "NO_OP",
                 _ => "UNKNOWN"
             };
-
+            */
             foreach (Subpath? subpath in subpaths)
             {
                 IList<IShape> segs = subpath.GetSegments();
@@ -98,7 +98,7 @@ namespace PdfInspector.Core.Parsing
 
                 foreach (IShape? seg in segs)
                 {
-                    IList<Point> pts = seg.GetBasePoints() ?? Array.Empty<Point>().ToList();
+                    IList<Point> pts = seg.GetBasePoints() ?? [];
                     int pointOrder=0;
                     foreach (Point? point in pts)
                     {
@@ -140,12 +140,12 @@ namespace PdfInspector.Core.Parsing
                     segments.Add(new PathSegment(PathOperation.Unknown, 0, 0));
                 }
             }
-            PathShape shape = new PathShape { Page = _pageIndex, Style = style };
+            PathShape shape = new() { Page = _pageIndex, Style = style };
             shape.Segments.AddRange(segments);
             _currentPageShapes.Add(shape);
         }
 
-        public ICollection<EventType> GetSupportedEvents() => new[] { EventType.RENDER_PATH };
+        public ICollection<EventType> GetSupportedEvents() => [EventType.RENDER_PATH];
 
         private static Vector TransformPoint(iText.Kernel.Geom.Point p, iText.Kernel.Geom.Matrix ctm)
         {
@@ -162,9 +162,9 @@ namespace PdfInspector.Core.Parsing
         /// </summary>
         public static List<PathShape> Extract(PdfDocument pdf)
         {
-            List<PathShape> all = new List<PathShape>();
-            PathCaptureListener listener = new PathCaptureListener();
-            PdfCanvasProcessor processor = new PdfCanvasProcessor(listener);
+            List<PathShape> all = [];
+            PathCaptureListener listener = new();
+            PdfCanvasProcessor processor = new(listener);
 
             for (int p = 1; p <= pdf.GetNumberOfPages(); p++)
             {

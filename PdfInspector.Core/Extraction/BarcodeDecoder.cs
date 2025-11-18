@@ -70,10 +70,13 @@ namespace PdfInspector.Core.Extraction
             }
             return barcodeFound;
         }
+        private static readonly string[] sourceArray = [ "SID", "Version", "ID", "DD", "AM", "MSG", "ON", "VS",
+                         "VII", "INI", "VIR", "INR", "DUZP", "DPPD", "DT",
+                         "TB0", "T0", "CC", "X-SW" ];
 
         private static QrFakturaData DecodeQrFaktura(string qrText)
         {
-            Dictionary<string, string> data = new Dictionary<string, string>();
+            Dictionary<string, string> data = [];
             string[] parts = qrText.Split('*');
 
             // The first two parts are positional (SID and Version)
@@ -84,7 +87,7 @@ namespace PdfInspector.Core.Extraction
             for (int i = 2; i < parts.Length; i++)
             {
                 // Split on the first colon only
-                string[] kvp = parts[i].Split(new[] { ':' }, 2);
+                string[] kvp = parts[i].Split([':'], 2);
                 if (kvp.Length == 2)
                 {
                     data[kvp[0]] = kvp[1];
@@ -116,9 +119,7 @@ namespace PdfInspector.Core.Extraction
 
                 // Store any extra fields just in case
                 ExtraFields = data.Where(kvp =>
-                    !new[] { "SID", "Version", "ID", "DD", "AM", "MSG", "ON", "VS",
-                         "VII", "INI", "VIR", "INR", "DUZP", "DPPD", "DT",
-                         "TB0", "T0", "CC", "X-SW" }.Contains(kvp.Key))
+                    !sourceArray.Contains(kvp.Key))
                     .ToDictionary(kvp => kvp.Key, kvp => kvp.Value)
             };
         }
@@ -136,13 +137,13 @@ namespace PdfInspector.Core.Extraction
 
             // 2. Hardcode the LZMA properties (1 byte prop + 4 bytes dict size)
             // This is based on the official TypeScript implementation.
-            byte[] properties = new byte[] { 0x5D, 0x00, 0x00, 0x20, 0x00 };
+            byte[] properties = [0x5D, 0x00, 0x00, 0x20, 0x00];
 
             // 3. Get the uncompressed size (16-bit ushort at index 2)
             long outSize = BitConverter.ToUInt16(compressedData, 2);
 
             // 4. Create the decoder
-            Decoder decoder = new Decoder();
+            Decoder decoder = new();
             decoder.SetDecoderProperties(properties);
 
             // 5. Decompress the data
@@ -150,8 +151,8 @@ namespace PdfInspector.Core.Extraction
 
             // The actual payload starts at byte 4
             int payloadOffset = 4;
-            using (MemoryStream inStream = new MemoryStream(compressedData, payloadOffset, compressedData.Length - payloadOffset))
-            using (MemoryStream outStream = new MemoryStream())
+            using (MemoryStream inStream = new(compressedData, payloadOffset, compressedData.Length - payloadOffset))
+            using (MemoryStream outStream = new())
             {
                 long compressedSize = inStream.Length;
                 decoder.Code(inStream, outStream, compressedSize, outSize, null);
@@ -178,7 +179,7 @@ namespace PdfInspector.Core.Extraction
         private static PayBySquareData ParseTsvData(string tsv)
         {
             string[] fields = tsv.Split('\t');
-            Dictionary<string, string> data = new Dictionary<string, string>();
+            //Dictionary<string, string> data = [];
 
             // Map fields based on the common structure.
             // A more robust parser would check 'NumberOfPayments' and 'NumberOfAccounts'
@@ -213,7 +214,7 @@ namespace PdfInspector.Core.Extraction
         {
             try
             {
-                string[] lines = qrText.Split(new[] { '\n' }, StringSplitOptions.None);
+                string[] lines = qrText.Split(['\n'], StringSplitOptions.None);
 
                 // Helper to safely get a line
                 string? GetLine(int index) => lines.Length > index ? lines[index] : null;

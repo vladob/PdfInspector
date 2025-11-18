@@ -28,20 +28,20 @@ namespace PdfInspector.Domain
         public int MinimalHeightNewItem { get; set; }
         public int MinimalWidthNewItem { get; set; }
         public IDictionary<string, string> AcroFormFields { get; set; } = new Dictionary<string, string>();
-        public Dictionary<string, PageDto> Pages { get; set; } = new();
+        public Dictionary<string, PageDto> Pages { get; set; } = [];
     }
 
     public sealed class PageDto
     {
         public float Width { get; set; }
         public float Height { get; set; }
-        public List<InspectorBarcode> Barcodes { get; set; } = new(); // Changed to Barcode
-        public List<SectionDto> Sections { get; set; } = new();
+        public List<InspectorBarcode> Barcodes { get; set; } = []; // Changed to Barcode
+        public List<SectionDto> Sections { get; set; } = [];
     }
 
     public sealed class SectionDto : RectBaseDto
     {
-        public List<ElementDto> Elements { get; set; } = new();
+        public List<ElementDto> Elements { get; set; } = [];
     }
 
     public sealed class ElementDto : RectBaseDto { }
@@ -61,7 +61,7 @@ namespace PdfInspector.Domain
 
     public static class TemplateSerializer
     {
-        private static readonly JsonSerializerOptions JsonOpts = new JsonSerializerOptions
+        private static readonly JsonSerializerOptions JsonOpts = new()
         {
             WriteIndented = true,
             PropertyNameCaseInsensitive = true,
@@ -73,12 +73,12 @@ namespace PdfInspector.Domain
         // ----- SAVE (TemplateModel -> Preferred hierarchical) -----
         public static string ToPreferredJson(PdfTemplate model)
         {
-            TemplatePreferredDto dto = new TemplatePreferredDto
+            TemplatePreferredDto dto = new()
             {
                 MinimalHeightNewItem = model.MinimalHeightNewItem,
                 MinimalWidthNewItem = model.MinimalWidthNewItem,
                 AcroFormFields = model.AcroFormFields,
-                Pages = new Dictionary<string, PageDto>()
+                Pages = []
             };
 
             foreach (KeyValuePair<int, TemplatePage> kv in model.Pages)
@@ -87,20 +87,20 @@ namespace PdfInspector.Domain
                 TemplatePage templatePage = kv.Value;
                 List<Element> rects = templatePage.Elements;
 
-                PageDto pageDto = new PageDto
+                PageDto pageDto = new()
                 {
                     Width = templatePage.Width,
                     Height = templatePage.Height,
                     Barcodes = templatePage.Barcodes,
-                    Sections = new List<SectionDto>()
+                    Sections = []
                 };
 
                 // Sections on this page
-                List<Element> sections = rects.Where(r => r.Type == ElementType.Section).ToList();
+                List<Element> sections = [.. rects.Where(r => r.Type == ElementType.Section)];
 
                 foreach (Element? s in sections)
                 {
-                    SectionDto sec = new SectionDto
+                    SectionDto sec = new()
                     {
                         Left = s.Left,
                         Top = s.Top,
@@ -149,7 +149,7 @@ namespace PdfInspector.Domain
             TemplatePreferredDto dto = JsonSerializer.Deserialize<TemplatePreferredDto>(json, JsonOpts)
                       ?? new TemplatePreferredDto();
 
-            PdfTemplate model = new PdfTemplate
+            PdfTemplate model = new()
             {
                 MinimalHeightNewItem = dto.MinimalHeightNewItem,
                 MinimalWidthNewItem = dto.MinimalWidthNewItem,
@@ -160,7 +160,7 @@ namespace PdfInspector.Domain
             {
                 if (!int.TryParse(kv.Key, out int page)) continue;
                 PageDto pageDto = kv.Value;
-                List<SectionDto> sections = pageDto.Sections ?? new List<SectionDto>();
+                List<SectionDto> sections = pageDto.Sections ?? [];
 
                 TemplatePage templatePage = model.GetPage(page); // Ensure this method exists in your PdfTemplate
                 templatePage.Width = pageDto.Width;
@@ -172,7 +172,7 @@ namespace PdfInspector.Domain
                 // Sections first
                 foreach (SectionDto s in sections)
                 {
-                    Element sec = new Element
+                    Element sec = new()
                     {
                         Left = s.Left,
                         Top = s.Top,
@@ -192,7 +192,7 @@ namespace PdfInspector.Domain
                 {
                     foreach (ElementDto k in s.Elements ?? Enumerable.Empty<ElementDto>())
                     {
-                        Element child = new Element
+                        Element child = new()
                         {
                             Left = k.Left,
                             Top = k.Top,
@@ -202,7 +202,9 @@ namespace PdfInspector.Domain
                             Name = k.Name,
                             Type = k.Type,
                             ParentId = s.Id,
-                            Props = k.Props
+                            Props = k.Props,
+                            PageNumber = page,
+                            OwnerTemplate = model
                         };
                         list.Add(child);
                     }
@@ -214,9 +216,9 @@ namespace PdfInspector.Domain
         public static PdfTemplate LoadAuto(string json)
         {
             // Heuristic: check for new hierarchy keywords
-            if (json.IndexOf("\"acroFormFields\"", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                json.IndexOf("\"barcodes\"", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                json.IndexOf("\"sections\"", StringComparison.OrdinalIgnoreCase) >= 0)
+            if (json.Contains("\"acroFormFields\"", StringComparison.OrdinalIgnoreCase) ||
+                json.Contains("\"barcodes\"", StringComparison.OrdinalIgnoreCase)  ||
+                json.Contains("\"sections\"", StringComparison.OrdinalIgnoreCase) )
             {
                 return FromPreferredJson(json);
             }

@@ -535,6 +535,8 @@ namespace PdfInspector.WinForms
             tabChildren.ResumeLayout(false);
             ResumeLayout(false);
             PerformLayout();
+
+
         }
 
         #endregion

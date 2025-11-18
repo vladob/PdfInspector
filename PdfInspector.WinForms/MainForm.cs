@@ -12,9 +12,9 @@ namespace PdfInspector.WinForms
     public partial class MainForm : Form
     {
         // private IText7Extractor text7Extractor = new IText7Extractor();
-        private string currentPdfPath;
-        private PdfRenderer renderer;
-        private OverlayControl overlay;
+        private string? currentPdfPath;
+        private readonly PdfRenderer renderer;
+        private readonly OverlayControl overlay;
         private PdfDocument? doc;
         private PdfTemplate template = new();
         private readonly List<Element> _childrenBacking = [];
@@ -39,24 +39,11 @@ namespace PdfInspector.WinForms
             public ShapeVisibility Visibility { get; set; } = ShapeVisibility.Visible;
             public ShapeRetrievalMode Retrieval { get; set; } = ShapeRetrievalMode.All;
         }
-        ShapePreloadOptions opts;
+        readonly ShapePreloadOptions opts;
 
         public MainForm()
         {
             InitializeComponent();
-            InitializeAditionalComponents();
-            KeyPreview = true;
-        }
-
-        private void InitializeAditionalComponents()
-        {
-            opts = new ShapePreloadOptions
-            {
-                CaptureThinBoxesAsLines = true,
-                ConsolidateCollinearSegments = true,
-                Visibility = ShapeVisibility.Visible, // Visible | Hidden | All
-                Retrieval = ShapeRetrievalMode.All    // Rectangles | Lines | All
-            };
 
             renderer = new PdfRenderer
             {
@@ -73,6 +60,24 @@ namespace PdfInspector.WinForms
                 Dock = DockStyle.Fill,
                 Margin = Padding.Empty
             };
+
+            opts = new ShapePreloadOptions
+            {
+                CaptureThinBoxesAsLines = true,
+                ConsolidateCollinearSegments = true,
+                Visibility = ShapeVisibility.Visible, // Visible | Hidden | All
+                Retrieval = ShapeRetrievalMode.All    // Rectangles | Lines | All
+            };
+
+
+            InitializeAditionalComponents();
+            KeyPreview = true;
+        }
+
+        private void InitializeAditionalComponents()
+        {
+
+
 
             split.Panel1.Controls.Add(renderer);
             renderer.Controls.Add(overlay);
@@ -186,7 +191,7 @@ namespace PdfInspector.WinForms
 
         private void OpenPdfMenu_Click(object sender, EventArgs e)
         {
-            using OpenFileDialog ofd = new OpenFileDialog { Filter = "PDF files|*.pdf" };
+            using OpenFileDialog ofd = new() { Filter = "PDF files|*.pdf" };
             if (ofd.ShowDialog() != DialogResult.OK) return;
 
             fitCombo.SelectedIndex = 0; // FitHeight
@@ -220,7 +225,8 @@ namespace PdfInspector.WinForms
 
             TemplatePage templatePage = template.GetPage(1); // ensure page 1 exists
             templatePage.Size = doc.PageSizes[0];
-            overlay.SetDocument(doc);
+            //overlay.SetDocument(doc);
+            overlay.SetDocument();
 
             RefreshPageUi();
             RebuildOutlineTree(selectId: (props.SelectedObject as Element)?.Id, ensureVisible: true);
@@ -231,7 +237,7 @@ namespace PdfInspector.WinForms
 
         private void LoadTplMenu_Click(object sender, EventArgs e)
         {
-            using OpenFileDialog ofd = new OpenFileDialog { Filter = "Template JSON|*.json" };
+            using OpenFileDialog ofd = new() { Filter = "Template JSON|*.json" };
             if (ofd.ShowDialog() != DialogResult.OK) return;
 
             string json = System.IO.File.ReadAllText(ofd.FileName);
@@ -246,7 +252,7 @@ namespace PdfInspector.WinForms
 
         private void SaveTplMenu_Click(object sender, EventArgs e)
         {
-            using SaveFileDialog sfd = new SaveFileDialog { Filter = "Template JSON|*.json", FileName = "template.json" };
+            using SaveFileDialog sfd = new() { Filter = "Template JSON|*.json", FileName = "template.json" };
             if (sfd.ShowDialog() != DialogResult.OK) return;
 
             // NEW: save hierarchical + enum names
@@ -331,7 +337,7 @@ namespace PdfInspector.WinForms
             if (props.SelectedObject is Element sel && sel.Type == ElementType.Section)
             {
                 List<Element> all = overlay.GetAllOnCurrentPage();
-                List<Element> kids = all.Where(x => x.ParentId == sel.Id).OrderByDescending(x => x.Top).ThenBy(x => x.Left).ToList();
+                List<Element> kids = [.. all.Where(x => x.ParentId == sel.Id).OrderByDescending(x => x.Top).ThenBy(x => x.Left)];
 
                 foreach (Element? k in kids)
                 {
@@ -343,8 +349,8 @@ namespace PdfInspector.WinForms
             {
                 // Show ORPHANS when no section is selected (your point #3)
                 List<Element> pageAll = overlay.GetAllOnCurrentPage();
-                List<Element> orphans = pageAll.Where(x => x.Type != ElementType.Section && x.ParentId == null)
-                                     .OrderByDescending(x => x.Top).ThenBy(x => x.Left).ToList();
+                List<Element> orphans = [.. pageAll.Where(x => x.Type != ElementType.Section && x.ParentId == null)
+                                     .OrderByDescending(x => x.Top).ThenBy(x => x.Left)];
 
                 if (orphans.Count == 0)
                 {
@@ -393,35 +399,39 @@ namespace PdfInspector.WinForms
 
             if (template.AcroFormFields.Any())
             {
-                TreeNode acroNode = new TreeNode("AcroForm Fields");
+                TreeNode acroNode = new("AcroForm Fields")
+                {
+                    // Wrap the dictionary in our new adapter
+                    Tag = new DictionaryPropertyGridAdapter(template.AcroFormFields),
 
-                // Wrap the dictionary in our new adapter
-                acroNode.Tag = new DictionaryPropertyGridAdapter(template.AcroFormFields);
-
-                acroNode.Name = "AcroFormNode";
-                acroNode.ImageIndex = 2;
-                acroNode.SelectedImageIndex = 2;
+                    Name = "AcroFormNode",
+                    ImageIndex = 2,
+                    SelectedImageIndex = 2
+                };
                 treeOutline.Nodes.Add(acroNode);
             }
 
             TemplatePage currentPage = template.GetPage(renderer.Page + 1);
-            if (currentPage.Barcodes.Any())
+            if (currentPage.Barcodes.Count != 0)
             {
-                TreeNode barcodesRootNode = new TreeNode("Barcodes");
-                barcodesRootNode.Name = "BarcodesNode";
-                barcodesRootNode.ImageIndex = 3; // Use a new icon
-                barcodesRootNode.SelectedImageIndex = 3;
+                TreeNode barcodesRootNode = new("Barcodes")
+                {
+                    Name = "BarcodesNode",
+                    ImageIndex = 3, // Use a new icon
+                    SelectedImageIndex = 3
+                };
 
                 foreach (InspectorBarcode barcode in currentPage.Barcodes)
                 {
                     // Add a sub-node for each barcode
-                    TreeNode barcodeNode = new TreeNode($"QR: {barcode.BarcodeType}");
-
-                    // Tag the node with the *decoded object* for the PropertyGrid
-                    barcodeNode.Tag = barcode.Decoded;
-                    barcodeNode.Name = barcode.CapturedText; // Use raw text as key
-                    barcodeNode.ImageIndex = 3;
-                    barcodeNode.SelectedImageIndex = 3;
+                    TreeNode barcodeNode = new($"QR: {barcode.BarcodeType}")
+                    {
+                        // Tag the node with the *decoded object* for the PropertyGrid
+                        Tag = barcode.Decoded,
+                        Name = barcode.CapturedText, // Use raw text as key
+                        ImageIndex = 3,
+                        SelectedImageIndex = 3
+                    };
                     barcodesRootNode.Nodes.Add(barcodeNode);
                 }
                 treeOutline.Nodes.Add(barcodesRootNode);
@@ -431,13 +441,12 @@ namespace PdfInspector.WinForms
             List<Element> all = overlay.GetAllOnCurrentPage();
 
             // Sections (top-level)
-            List<Element> sections = all.Where(x => x.Type == ElementType.Section)
-                              .OrderByDescending(x => x.Top).ThenBy(x => x.Left)
-                              .ToList();
+            List<Element> sections = [.. all.Where(x => x.Type == ElementType.Section)
+                              .OrderByDescending(x => x.Top).ThenBy(x => x.Left)];
 
             foreach (Element? s in sections)
             {
-                TreeNode secNode = new TreeNode($"{s.Type}: {s.Name}") { Tag = s, Name = NodeKeyFor(s) };
+                TreeNode secNode = new($"{s.Type}: {s.Name}") { Tag = s, Name = NodeKeyFor(s) };
 
                 // Children in that section (placeholders/values/columns/etc.)
                 IOrderedEnumerable<Element> kids = all.Where(x => x.ParentId == s.Id)
@@ -449,12 +458,11 @@ namespace PdfInspector.WinForms
             }
 
             // Orphans (optional group)
-            List<Element> orphans = all.Where(x => x.Type != ElementType.Section && x.ParentId == null)
-                             .OrderBy(x => x.Type).ThenBy(x => x.Name)
-                             .ToList();
+            List<Element> orphans = [.. all.Where(x => x.Type != ElementType.Section && x.ParentId == null)
+                             .OrderBy(x => x.Type).ThenBy(x => x.Name)];
             if (orphans.Count > 0)
             {
-                TreeNode root = new TreeNode("Ungrouped") { Name = OrphansNodeKey };
+                TreeNode root = new("Ungrouped") { Name = OrphansNodeKey };
                 foreach (Element? k in orphans)
                     root.Nodes.Add(new TreeNode($"{k.Type}: {k.Name}") { Tag = k, Name = NodeKeyFor(k) });
                 treeOutline.Nodes.Add(root);
@@ -506,7 +514,7 @@ namespace PdfInspector.WinForms
 
         private static HashSet<string> CaptureExpandedNodeKeys(System.Windows.Forms.TreeView tv)
         {
-            HashSet<string> set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            HashSet<string> set = new(StringComparer.OrdinalIgnoreCase);
             void Walk(TreeNode n)
             {
                 if (n.IsExpanded && !string.IsNullOrEmpty(n.Name))
@@ -613,13 +621,18 @@ namespace PdfInspector.WinForms
         {
             string message = string.Empty;
 
-            if (doc != null)
+            if (doc != null && currentPdfPath != null)
             {
-                ItemsCollector finder = new PdfInspector.Domain.Analysis.ItemsCollector(template, renderer.Page + 1);
+                ItemsCollector finder = new(template, renderer.Page + 1);
 
                 if (sender == miPreloadAll)
                 {
                     Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
+                    int textsCount = 0;
+                    int shapesCount = 0;
+                    int barcodesCount = 0;
+                    int consolidatedLinesCount = 0;
+                    int rectanglesFound = 0;
 
                     using (IText7Extractor text7Extractor = new(currentPdfPath))
                     {
@@ -630,22 +643,25 @@ namespace PdfInspector.WinForms
                             IReadOnlyList<TextSpan> spans = text7Extractor.CaptureTextSpans(page);
                             //Debug.WriteLine($"CaptureTextSpans page {page}: {watch.ElapsedMilliseconds} ms");
 
-                            message = finder.GetTexts((List<TextSpan>)spans, page) + System.Environment.NewLine;
+                            finder.GetTexts((List<TextSpan>)spans, page);
                             //Debug.WriteLine($"GetTexts page {page}: {watch.ElapsedMilliseconds} ms");
+                            textsCount += spans.Count;
 
                             List<CapturedShape> shapes = VectorExtractor.CaptureShapes(currentPdfPath, page);
                             //Debug.WriteLine($"CaptureShapes page {page}: {watch.ElapsedMilliseconds} ms");
 
-                            message = finder.GetShapes(shapes, page) + System.Environment.NewLine;
+                            finder.GetShapes(shapes, page);
                             //Debug.WriteLine($"GetShapes page {page}: {watch.ElapsedMilliseconds} ms");
+                            shapesCount += shapes.Count;
 
                             text7Extractor.ExtractAllBarcodesFromPage(template, page);
                             //Debug.WriteLine($"ExtractAllBarcodesFromPage page {page}: {watch.ElapsedMilliseconds} ms");
+                            barcodesCount += template.GetPage(page).Barcodes.Count;
 
-                            finder.ConsolidateLines(page);
+                            consolidatedLinesCount += finder.ConsolidateLines(page);
                             //Debug.WriteLine($"ConsolidateLines page {page}: {watch.ElapsedMilliseconds} ms");
 
-                            finder.FindRectangles(page);
+                            rectanglesFound += finder.FindRectangles(page);
                             //Debug.WriteLine($"FindRectangles page {page}: {watch.ElapsedMilliseconds} ms");
 
                         }
@@ -654,6 +670,11 @@ namespace PdfInspector.WinForms
                     watch.Stop();
                     //Debug.WriteLine($"Finished: {watch.ElapsedMilliseconds} ms");
                     long elapsedMs = watch.ElapsedMilliseconds;
+                    message += $"Texts found: {textsCount}" + System.Environment.NewLine;
+                    message += $"Shapes found: {shapesCount}" + System.Environment.NewLine;
+                    message += $"Barcodes found: {barcodesCount}" + System.Environment.NewLine;
+                    message += $"Consolidated lines created: {consolidatedLinesCount}" + System.Environment.NewLine;
+                    message += $"Closed areas found: {rectanglesFound}" + System.Environment.NewLine ;
                     message += $"Execution time {elapsedMs} ms";
                 }
                 RebuildOutlineTree(null, true);
@@ -665,6 +686,7 @@ namespace PdfInspector.WinForms
             }
 
             UiHelpers.ShowMessageBoxCentered(this, message, "PdfInspector");
+            //Debug.WriteLine(message);
         }
     }
 }
