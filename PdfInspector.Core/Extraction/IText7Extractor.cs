@@ -39,17 +39,26 @@ namespace PdfInspector.Core.Extraction
 
         public IReadOnlyList<TextSpan> CaptureTextSpans(int? page = null)
         {
-            List<TextSpan> result = [];
-            PdfCanvasProcessor processor = new(new TextCaptureListener(result));
-            if (page is int one)
+            List<TextSpan> result = new();
+
+            if (page != null)
             {
-                processor.ProcessPageContent(pdf.GetPage(one));
+                TextCaptureListener listener = new((int)page);
+                PdfCanvasProcessor processor = new(listener);
+                processor.ProcessPageContent(pdf.GetPage((int)page));
+                result = listener.TextSpans;
             }
             else
             {
                 for (int p = 1; p <= pdf.GetNumberOfPages(); p++)
+                {
+                    TextCaptureListener listener = new(p);
+                    PdfCanvasProcessor processor = new(listener);
                     processor.ProcessPageContent(pdf.GetPage(p));
+                    result.AddRange(listener.TextSpans);
+                }
             }
+            
             return result;
         }
 

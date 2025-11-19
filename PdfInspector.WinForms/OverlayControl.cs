@@ -841,7 +841,7 @@ namespace PdfInspector.WinForms
             float top = (1 - ny1) * pageSize.Height;
             float bottom = (1 - ny2) * pageSize.Height;
 
-            return new PdfRect { Left = left, Top = top, Right = right, Bottom = bottom };
+            return new PdfRect(left, bottom, right - left, top - bottom);
         }
 
         private Rectangle PdfToScreen(Element r)

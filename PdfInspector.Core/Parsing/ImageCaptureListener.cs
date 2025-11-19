@@ -3,85 +3,72 @@ using iText.Kernel.Pdf.Canvas.Parser;
 using iText.Kernel.Pdf.Canvas.Parser.Data;
 using iText.Kernel.Pdf.Canvas.Parser.Listener;
 using iText.Kernel.Pdf.Xobject;
+using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
+using System.IO;
 
 namespace PdfInspector.Core.Parsing
 {
-    /// <summary>
-    /// An iText 7 event listener that captures all images rendered on a page
-    /// and converts them to System.Drawing.Bitmap objects.
-    /// </summary>
     public class ImageCaptureListener : IEventListener
     {
-        public int imageMaxWidth = 4000;
-        public int imageMaxHeight = 4000;
+        // This list holds the raw Bitmaps found on the page
+        public List<Bitmap> Images { get; } = new List<Bitmap>();
 
-        public List<Bitmap> Images { get; } = [];
+        public float MaxImageWidth { get; set; } = 5000;
+        public float MaxImageHeight { get; set; } = 5000;
 
         public void EventOccurred(IEventData data, EventType type)
         {
-            if (type != EventType.RENDER_IMAGE)
-            {
-                // We only care about images
-                return;
-            }
+            if (type != EventType.RENDER_IMAGE) return;
 
             ImageRenderInfo renderInfo = (ImageRenderInfo)data;
             PdfImageXObject imageObject = renderInfo.GetImage();
             if (imageObject == null) return;
 
-            // Example threshold: 2500px. Adjust based on your needs.
-            if (imageObject.GetWidth() > imageMaxWidth || imageObject.GetHeight() > imageMaxHeight)
-            {
-                // System.Diagnostics.Debug.WriteLine($"Skipping large image: {width}x{height}");
-                return;
-            }
+            // 1. Capture the Main Image
+            CaptureImageFromObject(imageObject);
 
-            // --- 1. Process the Main Image ---
-            try
-            {
-                byte[] imageBytes = imageObject.GetImageBytes();
-                if (imageBytes != null)
-                {
-                    using MemoryStream ms = new(imageBytes);
-                    Bitmap bitmap = new(ms);
-                    Images.Add(new Bitmap(bitmap)); // Add a copy
-                    bitmap.Dispose();
-                }
-            }
-            catch (Exception ex)
-            {
-                Debug.WriteLine($"Failed to parse main image: {ex.Message}");
-            }
-
-            // --- 2. Process the SMask (Your Discovery) ---
-            PdfStream maskStream = imageObject.GetPdfObject().GetAsStream(PdfName.SMask);
+            // 2. Check for SMask (The "Hidden" QR Code)
+            var maskStream = imageObject.GetPdfObject().GetAsStream(PdfName.SMask);
             if (maskStream != null)
             {
                 try
                 {
-                    // Check if the mask is a valid image
-                    PdfImageXObject maskXObject = new(maskStream);
-                    byte[] maskBytes = maskXObject.GetImageBytes();
-
-                    if (maskBytes != null)
-                    {
-                        using MemoryStream ms = new(maskBytes);
-                        Bitmap maskBitmap = new(ms);
-                        Images.Add(new Bitmap(maskBitmap)); // Add a copy
-                        maskBitmap.Dispose();
-                        //Debug.WriteLine("Successfully extracted SMask as image.");
-                    }
+                    var maskImage = new PdfImageXObject(maskStream);
+                    CaptureImageFromObject(maskImage);
                 }
-                catch (Exception ex)
+                catch
                 {
-                    // It's a mask, but not an image. Ignore.
-                    Debug.WriteLine($"Failed to parse SMask as image: {ex.Message}");
+                    // Not a valid image mask, ignore
                 }
             }
         }
 
-        public ICollection<EventType> GetSupportedEvents() { return [EventType.RENDER_IMAGE]; }
+        private void CaptureImageFromObject(PdfImageXObject imageObject)
+        {
+            try
+            {
+                byte[] bytes = imageObject.GetImageBytes();
+                if (bytes == null) return;
+
+                // Create a Bitmap from bytes (and copy it to detach from the stream)
+                using (var ms = new MemoryStream(bytes))
+                {
+                    var bmp = new Bitmap(ms);
+                    Images.Add(new Bitmap(bmp)); // Add a copy
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"Image capture failed: {ex.Message}");
+            }
+        }
+
+        public ICollection<EventType> GetSupportedEvents()
+        {
+            return new List<EventType> { EventType.RENDER_IMAGE };
+        }
     }
 }

@@ -625,6 +625,31 @@ namespace PdfInspector.WinForms
             {
                 ItemsCollector finder = new(template, renderer.Page + 1);
 
+                if (sender == miPreloadTextsFromPdf)
+                {
+                    // 1. Configure
+                    var options = new ExtractionOptions
+                    {
+                        ExtractTexts = true,
+                        ExtractPaths = true,
+                        DecodeBarcodes = true,
+                        // ... other settings ...
+                    };
+
+                    // 2. Execute
+                    using (var orchestrator = new ExtractionOrchestrator(currentPdfPath, options))
+                    {
+                        orchestrator.CaptureAll(template);
+                    }
+
+                    // 3. Refresh UI
+                    RebuildOutlineTree(null, true);
+                    overlay.Invalidate();
+
+                    MessageBox.Show("Extraction Complete!");
+                }
+                else
+
                 if (sender == miPreloadAll)
                 {
                     Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
@@ -647,12 +672,12 @@ namespace PdfInspector.WinForms
                             //Debug.WriteLine($"GetTexts page {page}: {watch.ElapsedMilliseconds} ms");
                             textsCount += spans.Count;
 
-                            List<CapturedShape> shapes = VectorExtractor.CaptureShapes(currentPdfPath, page);
+                            //List<CapturedShape> shapes = VectorExtractor.CaptureShapes(currentPdfPath, page);
                             //Debug.WriteLine($"CaptureShapes page {page}: {watch.ElapsedMilliseconds} ms");
 
-                            finder.GetShapes(shapes, page);
+                            //finder.GetShapes(shapes, page);
                             //Debug.WriteLine($"GetShapes page {page}: {watch.ElapsedMilliseconds} ms");
-                            shapesCount += shapes.Count;
+                            //shapesCount += shapes.Count;
 
                             text7Extractor.ExtractAllBarcodesFromPage(template, page);
                             //Debug.WriteLine($"ExtractAllBarcodesFromPage page {page}: {watch.ElapsedMilliseconds} ms");

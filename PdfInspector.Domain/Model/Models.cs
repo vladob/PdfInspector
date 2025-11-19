@@ -1,4 +1,5 @@
 ﻿using System.ComponentModel;
+using System.Drawing;
 using System.Text.Json.Serialization;
 
 namespace PdfInspector.Domain.Model
@@ -13,7 +14,20 @@ namespace PdfInspector.Domain.Model
         IReadOnlyList<VectorRect> GetRectangles(int? page = null);
     }
 
-    public record TextSpan(string Text, float Left, float Bottom, float Right, float Top, int Page);
+    public record TextSpanOld(string Text, float Left, float Bottom, float Right, float Top, int Page);
+
+    /// <summary>
+    /// Represents a raw chunk of text extracted from the PDF stream.
+    /// </summary>
+    public record TextSpan(
+        string Text,
+        PdfRect Rect,        // Use your existing PdfRect class (Left, Top, Width, Height)
+        string FontName,
+        float FontSize,
+        float BaselineY,     // CRITICAL: Used for precise line merging
+        PathStyle Style,     // Reusing PathStyle for color info
+        int PageNumber       // Kept for context
+    );
 
     public enum ShapeKind
     {
@@ -24,7 +38,7 @@ namespace PdfInspector.Domain.Model
         Undefined
     }
 
-    public record CapturedShape(
+    public record CapturedShapeOld(
         int Page,
         ShapeKind Kind,
         RectF Bounds,
@@ -33,12 +47,31 @@ namespace PdfInspector.Domain.Model
         List<PathSegment> Segments
     );
 
+    public record CapturedShape(
+        ShapeKind Kind,
+        List<PathSegment> Segments,
+        PdfRect Rect,   // Bounding Box
+        PathStyle Style // Colors, Thickness, Fill status
+    );
+
     public class PdfRect
     {
         public float Left { get; set; }
         public float Top { get; set; }
         public float Right { get; set; }
         public float Bottom { get; set; }
+
+        public PdfRect(float left, float top, float width, float height)
+        {
+            Left = left;
+            Top = top;
+            Right = left + width;
+            Bottom = top + height;
+        }
+
+        public float Width => Right - Left;
+
+        public float Height => Top - Bottom;
     }
 
     public enum PathOperation
@@ -51,7 +84,7 @@ namespace PdfInspector.Domain.Model
         Unknown
     }
 
-    public record PathSegment(
+    public record PathSegmentOld(
         PathOperation Op,
         float X1, float Y1,
         float? X2 = null,
@@ -67,7 +100,14 @@ namespace PdfInspector.Domain.Model
         float? Y = null
     );
 
-    public record PathStyle(
+    public record PathSegment(
+        PathOperation Op,
+        List<PointF> Points
+    );
+
+
+
+    public record PathStyleOld(
         float LineWidth,
         bool? Stroke,
         bool? Fill,
@@ -75,11 +115,18 @@ namespace PdfInspector.Domain.Model
         float DashPhase
     );
 
+    public record PathStyle(
+        float LineWidth,
+        string StrokeColor, // e.g. "#000000"
+        string FillColor    // e.g. "None" or "#FFFFFF"
+    );
+
     public class PathShape
     {
         public int Page { get; init; }
         public List<PathSegment> Segments { get; } = [];
-        public PathStyle Style { get; init; } = new PathStyle(1f, true, false, [], 0f);
+        //public PathStyle Style { get; init; } = new PathStyle(1f, true, false, [], 0f);
+        public PathStyle Style { get; init; } = new PathStyle(1f, "#000000", "None");
     }
 
     public record DetectedRect(
@@ -124,6 +171,9 @@ namespace PdfInspector.Domain.Model
         // Shown read-only as name
         [Category("Misc"), DisplayName("ParentName"), ReadOnly(true), JsonIgnore]
         public string? ParentName { get; set; }
+
+        [JsonPropertyName("elements")]
+        public List<Element> Children { get; set; } = new List<Element>();
 
         [Category("Hierarchy"),DisplayName("Parent"), Description("Parent container for this element."), TypeConverter(typeof(ParentSelectorConverter)), JsonIgnore]
         public string Parent
@@ -400,4 +450,31 @@ namespace PdfInspector.Domain.Model
         [JsonPropertyName("decoded")]
         public object? Decoded { get; init; }
     }
+
+    public record ExtractionOptions
+    {
+        // --- Features (What to Extract) ---
+        public bool ExtractAcroForm { get; set; } = true;
+        public bool ExtractEmbeddedFiles { get; set; } = true; // ISDOC, etc.
+
+        public bool ExtractTexts { get; set; } = true;
+        public bool ExtractPaths { get; set; } = true;
+        public bool ExtractImages { get; set; } = true; // Required for Barcodes
+        public bool DecodeBarcodes { get; set; } = true;
+
+        // --- Post-Processing (Optimization) ---
+        public bool RemoveDuplicatePaths { get; set; } = true;
+        public bool TreatThinRectanglesAsLines { get; set; } = true;
+        public bool MergeCollinearLines { get; set; } = true;
+        public bool FindClosedAreas { get; set; } = true;
+
+        // --- Thresholds & Settings ---
+        public float CollinearityTolerance { get; set; } = 1.0f; // Combined X/Y
+        public float TextMergeGap { get; set; } = 3.5f; // Gap between letters to merge words
+
+        // Max image size to process (avoids OOM on huge background images)
+        public int MaxImagePixelWidth { get; set; } = 4000;
+        public int MaxImagePixelHeight { get; set; } = 4000;
+    }
+
 }

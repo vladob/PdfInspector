@@ -49,16 +49,14 @@ namespace PdfInspector.Domain.Analysis
             foreach (TextSpan t in spans)
             {
                 // tiny filter to skip noise
-                float w = Math.Abs(t.Right - t.Left);
-                float h = Math.Abs(t.Top - t.Bottom);
-                if (w < 2 || h < 2) continue; // tweak thresholds as you like
+                if (t.Rect.Width < 2 || t.Rect.Height < 2) continue; // tweak thresholds as you like
 
                 Element r = new()
                 {
-                    Left = t.Left,
-                    Right = t.Right,
-                    Top = t.Top,
-                    Bottom = t.Bottom,
+                    Left = t.Rect.Left,
+                    Right = t.Rect.Right,
+                    Top = t.Rect.Top,
+                    Bottom = t.Rect.Bottom,
                     // Use a short display name; you can keep full text in Props later if needed
                     Name = MakeShortName(t.Text),
                     Type = ElementType.Value,           // or Placeholder – your choice
@@ -124,10 +122,10 @@ namespace PdfInspector.Domain.Analysis
                 }
                 Element item = new()
                 {
-                    Left = sh.Bounds.Left,
-                    Right = sh.Bounds.Right,
-                    Bottom = sh.Bounds.Top,
-                    Top = sh.Bounds.Bottom,
+                    Left = sh.Rect.Left,  
+                    Right = sh.Rect.Right,
+                    Bottom = sh.Rect.Top,
+                    Top = sh.Rect.Bottom,
                     Type = rectType,
                     Name = shapeName,
                     ParentId = sectionId,

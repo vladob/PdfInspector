@@ -1,179 +1,106 @@
-﻿using iText.Kernel.Geom;
-using iText.Kernel.Pdf;
+﻿using iText.Kernel.Geom; // For Matrix/Point
 using iText.Kernel.Pdf.Canvas.Parser;
 using iText.Kernel.Pdf.Canvas.Parser.Data;
 using iText.Kernel.Pdf.Canvas.Parser.Listener;
 using PdfInspector.Domain.Model;
-using System.Diagnostics;
-
+using System;
+using System.Collections.Generic;
+using System.Linq;
 
 namespace PdfInspector.Core.Parsing
 {
-    /// <summary>
-    /// iText7 9.x compatible path listener.
-    /// Captures vector paths (stroke/fill) and flattens to points in page space (PDF points).
-    /// NOTE: This is a conservative implementation that avoids internal enums/types
-    /// that changed between 8.x and 9.x.
-    /// </summary>
     public class PathCaptureListener : IEventListener
     {
+        public List<CapturedShape> Shapes { get; } = [];
+
+        // Optimization Thresholds
         private const float SMALL_SHAPE_MAX_SIZE = 20.0f;
         private const int COMPLEX_SHAPE_MIN_SEGMENTS = 6;
-        private readonly List<PathShape> _currentPageShapes = [];
-        private int _pageIndex;
-
-        /// <summary>Shapes from the current page only. Call BeginPage before processing each page, then read Shapes and clear if needed.</summary>
-        public IReadOnlyList<PathShape> Shapes => _currentPageShapes;
-
-        public void BeginPage(int pageIndex)
-        {
-            _pageIndex = pageIndex;     // 1-based page index (your choice)
-            _currentPageShapes.Clear(); // reset per page
-        }
 
         public void EventOccurred(IEventData data, EventType type)
         {
+            if (type != EventType.RENDER_PATH) return;
 
-            if (type != EventType.RENDER_PATH)
-            {
-                //Debug.WriteLine($"PathCaptureListener: Unexpected event type: {type.GetType()}");
-                return;
-            }
-
-            PathRenderInfo pathInfo = (PathRenderInfo)data;
-            iText.Kernel.Pdf.Canvas.CanvasGraphicsState gs = pathInfo.GetGraphicsState();
-
-            PathRenderInfo info = (PathRenderInfo)data;
+            PathRenderInfo renderInfo = (PathRenderInfo)data;
+            Matrix ctm = renderInfo.GetCtm(); // Current Transformation Matrix
+            iText.Kernel.Geom.Path pathData = renderInfo.GetPath();
 
             List<PathSegment> segments = [];
 
-            // Enumerate subpaths and their segments; the segment API in 9.x exposes base points.
-            iText.Kernel.Geom.Path path = info.GetPath();
-            if (path == null) return;
+            // Track bounds on the fly
+            float minX = float.MaxValue, minY = float.MaxValue;
+            float maxX = float.MinValue, maxY = float.MinValue;
 
-            IList<Subpath> subpaths = path.GetSubpaths();
-
-            int op = info.GetOperation();
-            bool doStroke = (op == PathRenderInfo.STROKE || op == PathRenderInfo.STROKE);
-            bool doFill = (op == PathRenderInfo.FILL || op == PathRenderInfo.FILL);
-
-            // Stroke / fill visibility heuristics
-            float lw = gs.GetLineWidth();         // 0 => invisible stroke
-            float strokeAlpha = gs.GetStrokeOpacity();     // 0 => fully transparent
-            float fillAlpha = gs.GetFillOpacity();       // 0 => fully transparent
-            //iText.Kernel.Colors.Color fillColor = gs.GetFillColor();
-            //iText.Kernel.Colors.Color strokeColor = gs.GetStrokeColor();
-            //bool ctm = gs.GetCtm().ToString() != "0 0 0 0 0 0";   // crude check for non-empty color
-
-            PathStyle style = new(
-                LineWidth: lw,
-                Stroke: doStroke && lw > 0f && strokeAlpha > 0f,
-                Fill: doFill && fillAlpha > 0f,
-                DashArray: [],
-                DashPhase: 0
-            );
-            /*
-            string opName = op switch
+            foreach (Subpath? subpath in pathData.GetSubpaths())
             {
-                PathRenderInfo.FILL => "FILL",
-                PathRenderInfo.STROKE => "STROKE",
-                PathRenderInfo.NO_OP => "NO_OP",
-                _ => "UNKNOWN"
-            };
-            */
-            foreach (Subpath? subpath in subpaths)
-            {
-                IList<IShape> segs = subpath.GetSegments();
-                if (segs == null || segs.Count == 0) continue;
-
-                // Start with a MoveTo at the first base point (if present)
-                IList<Point> firstPts = segs[0].GetBasePoints();
-                if (firstPts != null && firstPts.Count > 0)
+                foreach (IShape? segment in subpath.GetSegments())
                 {
-                    Vector p0 = TransformPoint(firstPts[0], info.GetCtm());
-                    segments.Add(new PathSegment(PathOperation.MoveTo, p0.Get(0), p0.Get(1)));
-                }
+                    // Convert iText points to our Domain PointF
+                    List<System.Drawing.PointF> points = [.. segment.GetBasePoints().Select(p => TransformPoint(p, ctm))];
 
-                // Convert remaining segments to LineTo / CurveTo based on how many base points they have
-
-                foreach (IShape? seg in segs)
-                {
-                    IList<Point> pts = seg.GetBasePoints() ?? [];
-                    int pointOrder=0;
-                    foreach (Point? point in pts)
+                    // Update bounds
+                    foreach (System.Drawing.PointF p in points)
                     {
-                        Vector p = TransformPoint(point, info.GetCtm());
-                        pointOrder++;
+                        if (p.X < minX) minX = p.X;
+                        if (p.Y < minY) minY = p.Y;
+                        if (p.X > maxX) maxX = p.X;
+                        if (p.Y > maxY) maxY = p.Y;
                     }
 
-                    if (pts.Count == 1)
+                    // Map iText operation to our Enum
+                    // (Simplified mapping based on segment type)
+                    PathOperation op = segment switch
                     {
-                        // simple line segment (end point)
-                        Vector p = TransformPoint(pts[0], info.GetCtm());
-                        segments.Add(new PathSegment(PathOperation.LineTo, p.Get(0), p.Get(1)));
-                    }
-                    else if (pts.Count == 2)
-                    {
-                        // In iText 9.x, lines may report two base points (start,end).
-                        // Treat as a line to the SECOND point (we already emitted a MoveTo for the first).
-                        Vector p2 = TransformPoint(pts[1], info.GetCtm());
-                        segments.Add(new PathSegment(PathOperation.LineTo, p2.Get(0), p2.Get(1)));
-                    }
-                    else if (pts.Count >= 3 && pts.Count <= COMPLEX_SHAPE_MIN_SEGMENTS)
-                    {
-                        // true cubic (or higher) curve → only case we mark as CurveTo
-                        Vector p1 = TransformPoint(pts[0], info.GetCtm());
-                        Vector p2 = TransformPoint(pts[1], info.GetCtm());
-                        Vector p3 = TransformPoint(pts[2], info.GetCtm());
-                        segments.Add(new PathSegment(PathOperation.CurveTo, p1.Get(0), p1.Get(1), p2.Get(0), p2.Get(1), p3.Get(0), p3.Get(1)));
-                    }
+                        iText.Kernel.Geom.Line _ => PathOperation.LineTo,
+                        iText.Kernel.Geom.BezierCurve _ => PathOperation.CurveTo,
+                        _ => PathOperation.MoveTo // Fallback
+                    };
 
-                }
-
-                // If the subpath is closed, add a ClosePath marker
-                if (subpath.IsClosed())
-                {
-                    segments.Add(new PathSegment(PathOperation.ClosePath, 0, 0));
-                }
-                else
-                {
-                    segments.Add(new PathSegment(PathOperation.Unknown, 0, 0));
+                    segments.Add(new PathSegment(op, points));
                 }
             }
-            PathShape shape = new() { Page = _pageIndex, Style = style };
-            shape.Segments.AddRange(segments);
-            _currentPageShapes.Add(shape);
-        }
 
-        public ICollection<EventType> GetSupportedEvents() => [EventType.RENDER_PATH];
+            if (segments.Count == 0) return;
 
-        private static Vector TransformPoint(iText.Kernel.Geom.Point p, iText.Kernel.Geom.Matrix ctm)
-        {
-            // Build a homogeneous vector and apply the current transformation matrix (CTM).
-            return new Vector((float)p.GetX(), (float)p.GetY(), 1).Cross(ctm);
-        }
+            // --- OPTIMIZATION CHECK ---
+            float width = maxX - minX;
+            float height = maxY - minY;
 
-    }
-
-    public static class PdfPathExtractor
-    {
-        /// <summary>
-        /// Extract shapes for every page using the 9.x PdfCanvasProcessor(listener) API.
-        /// </summary>
-        public static List<PathShape> Extract(PdfDocument pdf)
-        {
-            List<PathShape> all = [];
-            PathCaptureListener listener = new();
-            PdfCanvasProcessor processor = new(listener);
-
-            for (int p = 1; p <= pdf.GetNumberOfPages(); p++)
+            if (segments.Count > COMPLEX_SHAPE_MIN_SEGMENTS &&
+                width < SMALL_SHAPE_MAX_SIZE &&
+                height < SMALL_SHAPE_MAX_SIZE)
             {
-                listener.BeginPage(p);
-                processor.ProcessPageContent(pdf.GetPage(p));
-                // take snapshot of this page's shapes
-                all.AddRange(listener.Shapes);
+                // Ignore small, complex logos/icons
+                return;
             }
-            return all;
+            // --------------------------
+
+            // Add to results
+            PdfRect pdfRect = new PdfRect(minX, minY, width, height);
+
+            // Create a basic style (you can expand this later with color info)
+            PathStyle style = new PathStyle(1.0f, "Black", "None");
+
+            // Decide shape kind
+            ShapeKind kind = ShapeKind.Undefined;
+            if (width > 5f && height > 5f) kind = ShapeKind.Rectangle;
+            else if (height > width) kind = ShapeKind.LineV;
+            else if (width > height) kind = ShapeKind.LineH;
+
+            Shapes.Add(new CapturedShape(kind, segments, pdfRect, style));
+        }
+
+        private System.Drawing.PointF TransformPoint(iText.Kernel.Geom.Point p, Matrix ctm)
+        {
+            // Apply the transformation matrix to get absolute page coordinates
+            double x = p.x * ctm.Get(0) + p.y * ctm.Get(2) + ctm.Get(4);
+            double y = p.x * ctm.Get(1) + p.y * ctm.Get(3) + ctm.Get(5);
+            return new System.Drawing.PointF((float)x, (float)y);
+        }
+
+        public ICollection<EventType> GetSupportedEvents()
+        {
+            return [EventType.RENDER_PATH];
         }
     }
 }
