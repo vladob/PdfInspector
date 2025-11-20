@@ -1,4 +1,5 @@
-﻿using System.ComponentModel;
+﻿using PdfInspector.Domain.Converters;
+using System.ComponentModel;
 using System.Drawing;
 using System.Text.Json.Serialization;
 
@@ -24,7 +25,7 @@ namespace PdfInspector.Domain.Model
         PdfRect Rect,        // Use your existing PdfRect class (Left, Top, Width, Height)
         string FontName,
         float FontSize,
-        float BaselineY,     // CRITICAL: Used for precise line merging
+        float Baseline,     // CRITICAL: Used for precise line merging
         PathStyle Style,     // Reusing PathStyle for color info
         int PageNumber       // Kept for context
     );
@@ -54,20 +55,12 @@ namespace PdfInspector.Domain.Model
         PathStyle Style // Colors, Thickness, Fill status
     );
 
-    public class PdfRect
+    public class PdfRect(float left, float top, float right, float bottom)
     {
-        public float Left { get; set; }
-        public float Top { get; set; }
-        public float Right { get; set; }
-        public float Bottom { get; set; }
-
-        public PdfRect(float left, float top, float width, float height)
-        {
-            Left = left;
-            Top = top;
-            Right = left + width;
-            Bottom = top + height;
-        }
+        public float Left { get; set; } = left;
+        public float Top { get; set; } = top;
+        public float Right { get; set; } = right;
+        public float Bottom { get; set; } = bottom;
 
         public float Width => Right - Left;
 
@@ -148,16 +141,16 @@ namespace PdfInspector.Domain.Model
         [Category("Misc"), JsonPropertyName("type")] public ElementType Type { get; set; }
 
         // geometry (PDF units)
-        [Category("Location & size"), JsonPropertyName("left")] public float Left { get; set; }
+        [Category("Location / size"), JsonPropertyName("left")] public float Left { get; set; }
 
-        [Category("Location & size"), JsonPropertyName("top")] public float Top { get; set; }
+        [Category("Location / size"), JsonPropertyName("top")] public float Top { get; set; }
 
-        [Category("Location & size"), JsonPropertyName("right")] public float Right { get; set; }
+        [Category("Location / size"), JsonPropertyName("right")] public float Right { get; set; }
 
-        [Category("Location & size"), JsonPropertyName("bottom")] public float Bottom { get; set; }
+        [Category("Location / size"), JsonPropertyName("bottom")] public float Bottom { get; set; }
 
 
-        [Category("Location & size"), JsonPropertyName("baseline")]
+        [Category("Location / size"), JsonPropertyName("baseline")]
         public float? Baseline { get; set; }
 
         [Browsable(false), JsonPropertyName("id")] public string Id { get; set; } = Guid.NewGuid().ToString("N");
@@ -173,7 +166,7 @@ namespace PdfInspector.Domain.Model
         public string? ParentName { get; set; }
 
         [JsonPropertyName("elements")]
-        public List<Element> Children { get; set; } = new List<Element>();
+        public List<Element> Children { get; set; } = [];
 
         [Category("Hierarchy"),DisplayName("Parent"), Description("Parent container for this element."), TypeConverter(typeof(ParentSelectorConverter)), JsonIgnore]
         public string Parent
@@ -469,6 +462,23 @@ namespace PdfInspector.Domain.Model
         // Max image size to process (avoids OOM on huge background images)
         public int MaxImagePixelWidth { get; set; } = 4000;
         public int MaxImagePixelHeight { get; set; } = 4000;
+
+        // --- Other Settings ---
+
+        public float MinimumRectangleWidth { get; set; } = 2.0f; // Minimum length to consider a line
+        public float MinimumRectangleHeight { get; set; } = 2.0f; // Minimum height to consider a line
+
+        public int IgnoreShapesWithMoreSegmentsThen { get; set; } = 5;
     }
 
+    public record DebugPoints
+    {
+        public string kind = "";
+        public int PathDataHash = 0;
+        public int SubPathHash = 0;
+        public int SegmentHash = 0;
+        public int PointHash = 0;
+        public float PointX = 0;
+        public float PointY = 0;
+    }
 }

@@ -3,19 +3,18 @@ using iText.Kernel.Pdf.Canvas.Parser;
 using iText.Kernel.Pdf.Canvas.Parser.Data;
 using iText.Kernel.Pdf.Canvas.Parser.Listener;
 using PdfInspector.Domain.Model;
-using System;
-using System.Collections.Generic;
-using System.Linq;
 
 namespace PdfInspector.Core.Parsing
 {
-    public class PathCaptureListener : IEventListener
+    public class PathCaptureListener(ExtractionOptions options) : IEventListener
     {
         public List<CapturedShape> Shapes { get; } = [];
 
-        // Optimization Thresholds
-        private const float SMALL_SHAPE_MAX_SIZE = 20.0f;
-        private const int COMPLEX_SHAPE_MIN_SEGMENTS = 6;
+        public List<DebugPoints> DebugInfo { get; } = [];
+
+        public ExtractionOptions? Options { get; set; } = options;
+
+        private ShapeKind kind = ShapeKind.Undefined;
 
         public void EventOccurred(IEventData data, EventType type)
         {
@@ -25,6 +24,20 @@ namespace PdfInspector.Core.Parsing
             Matrix ctm = renderInfo.GetCtm(); // Current Transformation Matrix
             iText.Kernel.Geom.Path pathData = renderInfo.GetPath();
 
+            int debugPathDataHash = pathData.GetHashCode();
+            int debugSubPathHash = 0;
+            int debugSegmentHash = 0;
+            int debugPointHash = 0;
+            float debugPointX = 0;
+            float debugPointY = 0;
+
+            double debugLinearApproximationX = 0;
+            double debugLinearApproximationY = 0;
+
+
+            IList<Point> debugLinearApproximation = null;
+
+
             List<PathSegment> segments = [];
 
             // Track bounds on the fly
@@ -33,14 +46,70 @@ namespace PdfInspector.Core.Parsing
 
             foreach (Subpath? subpath in pathData.GetSubpaths())
             {
+                debugSubPathHash = subpath.GetHashCode();
+                debugLinearApproximation = subpath.GetPiecewiseLinearApproximation();
+
+                if (debugLinearApproximation != null && debugLinearApproximation.Count > 0)
+                {
+                    for (int i = 0; i < debugLinearApproximation.Count; i++)
+                    {
+                        debugLinearApproximationX = debugLinearApproximation[i].GetX();
+                        debugLinearApproximationY = debugLinearApproximation[i].GetY();
+
+                        DebugInfo .Add(new DebugPoints
+                        {
+                            kind = "LinearApproximation",
+                            PathDataHash = debugPathDataHash,
+                            SubPathHash = debugSubPathHash,
+                            SegmentHash = debugSegmentHash,
+                            PointHash = debugPointHash,
+                            PointX = (float)debugLinearApproximation[i].GetX(),
+                            PointY = (float)debugLinearApproximation[i].GetY()
+                        });
+                    }
+                }
+
+
+
                 foreach (IShape? segment in subpath.GetSegments())
                 {
+                    debugSegmentHash = segment.GetHashCode();
                     // Convert iText points to our Domain PointF
-                    List<System.Drawing.PointF> points = [.. segment.GetBasePoints().Select(p => TransformPoint(p, ctm))];
+
+
+                    var pts = segment.GetBasePoints();
+
+                    var tp0 = TransformPoint(pts[0], ctm);
+                    var tp1 = TransformPoint(pts[1], ctm);
+
+                    var pp0 = TransformPoint2(pts[0], ctm);
+                    var pp1 = TransformPoint2(pts[1], ctm);
+
+
+
+                    //List<System.Drawing.PointF> points = new List<System.Drawing.PointF>();
+
+                    //List<System.Drawing.PointF> points = [.. segment.GetBasePoints().Select(p => TransformPoint(p, ctm))];
+                    List<System.Drawing.PointF> points = [.. segment.GetBasePoints().Select(p => TransformPoint2(p, ctm))];
 
                     // Update bounds
                     foreach (System.Drawing.PointF p in points)
                     {
+                        debugPointHash = p.GetHashCode();
+                        debugPointX = p.X;
+                        debugPointY = p.Y;
+
+                        DebugInfo.Add(new DebugPoints
+                        {
+                            kind = "BasePoints",
+                            PathDataHash = debugPathDataHash,
+                            SubPathHash = debugSubPathHash,
+                            SegmentHash = debugSegmentHash,
+                            PointHash = debugPointHash,
+                            PointX = debugPointX,
+                            PointY = debugPointY
+                        });
+
                         if (p.X < minX) minX = p.X;
                         if (p.Y < minY) minY = p.Y;
                         if (p.X > maxX) maxX = p.X;
@@ -66,9 +135,7 @@ namespace PdfInspector.Core.Parsing
             float width = maxX - minX;
             float height = maxY - minY;
 
-            if (segments.Count > COMPLEX_SHAPE_MIN_SEGMENTS &&
-                width < SMALL_SHAPE_MAX_SIZE &&
-                height < SMALL_SHAPE_MAX_SIZE)
+            if (segments.Count > Options.IgnoreShapesWithMoreSegmentsThen)
             {
                 // Ignore small, complex logos/icons
                 return;
@@ -76,26 +143,34 @@ namespace PdfInspector.Core.Parsing
             // --------------------------
 
             // Add to results
-            PdfRect pdfRect = new PdfRect(minX, minY, width, height);
+            PdfRect pdfRect = new(minX, maxY, maxX, minY);
 
             // Create a basic style (you can expand this later with color info)
-            PathStyle style = new PathStyle(1.0f, "Black", "None");
+            PathStyle style = new(1.0f, "Black", "None");
 
             // Decide shape kind
-            ShapeKind kind = ShapeKind.Undefined;
-            if (width > 5f && height > 5f) kind = ShapeKind.Rectangle;
-            else if (height > width) kind = ShapeKind.LineV;
-            else if (width > height) kind = ShapeKind.LineH;
 
-            Shapes.Add(new CapturedShape(kind, segments, pdfRect, style));
+            if (Options.TreatThinRectanglesAsLines && width > Options.MinimumRectangleWidth && height > Options.MinimumRectangleHeight) 
+                kind = ShapeKind.Rectangle;
+            else if (height > width) 
+                kind = ShapeKind.LineV;
+            else if (width > height) 
+                kind = ShapeKind.LineH;
+
+            Shapes.Add(new CapturedShape(ShapeKind.Undefined, segments, pdfRect, style));
         }
 
-        private System.Drawing.PointF TransformPoint(iText.Kernel.Geom.Point p, Matrix ctm)
+        private static Vector TransformPoint(iText.Kernel.Geom.Point p, iText.Kernel.Geom.Matrix ctm)
         {
-            // Apply the transformation matrix to get absolute page coordinates
-            double x = p.x * ctm.Get(0) + p.y * ctm.Get(2) + ctm.Get(4);
-            double y = p.x * ctm.Get(1) + p.y * ctm.Get(3) + ctm.Get(5);
-            return new System.Drawing.PointF((float)x, (float)y);
+            // Build a homogeneous vector and apply the current transformation matrix (CTM).
+            return new Vector((float)p.GetX(), (float)p.GetY(), 1).Cross(ctm);
+        }
+
+        private static System.Drawing.PointF TransformPoint2(iText.Kernel.Geom.Point p, iText.Kernel.Geom.Matrix ctm)
+        {
+            // Build a homogeneous vector and apply the current transformation matrix (CTM).
+            var v = new Vector((float)p.GetX(), (float)p.GetY(), 1).Cross(ctm);
+            return new System.Drawing.PointF(v.Get(0), v.Get(1));
         }
 
         public ICollection<EventType> GetSupportedEvents()

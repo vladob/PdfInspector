@@ -3,7 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using PdfInspector.Domain.Model;
 
-namespace PdfInspector.Domain
+namespace PdfInspector.Domain.Converters
 {
     public class DecodedBarcodeConverter : JsonConverter<DecodedBarcode>
     {

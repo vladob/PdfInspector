@@ -14,7 +14,7 @@ namespace PdfInspector.Core.Parsing
     public class ImageCaptureListener : IEventListener
     {
         // This list holds the raw Bitmaps found on the page
-        public List<Bitmap> Images { get; } = new List<Bitmap>();
+        public List<Bitmap> Images { get; } = [];
 
         public float MaxImageWidth { get; set; } = 5000;
         public float MaxImageHeight { get; set; } = 5000;
@@ -54,11 +54,9 @@ namespace PdfInspector.Core.Parsing
                 if (bytes == null) return;
 
                 // Create a Bitmap from bytes (and copy it to detach from the stream)
-                using (var ms = new MemoryStream(bytes))
-                {
-                    var bmp = new Bitmap(ms);
-                    Images.Add(new Bitmap(bmp)); // Add a copy
-                }
+                using var ms = new MemoryStream(bytes);
+                var bmp = new Bitmap(ms);
+                Images.Add(new Bitmap(bmp)); // Add a copy
             }
             catch (Exception ex)
             {
@@ -68,7 +66,7 @@ namespace PdfInspector.Core.Parsing
 
         public ICollection<EventType> GetSupportedEvents()
         {
-            return new List<EventType> { EventType.RENDER_IMAGE };
+            return [EventType.RENDER_IMAGE];
         }
     }
 }

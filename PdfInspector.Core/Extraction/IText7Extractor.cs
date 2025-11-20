@@ -39,7 +39,7 @@ namespace PdfInspector.Core.Extraction
 
         public IReadOnlyList<TextSpan> CaptureTextSpans(int? page = null)
         {
-            List<TextSpan> result = new();
+            List<TextSpan> result = [];
 
             if (page != null)
             {

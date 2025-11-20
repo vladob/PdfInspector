@@ -521,27 +521,33 @@ namespace PdfInspector.WinForms
             // 1. Document-Level Data
             if (template.AcroFormFields.Any())
             {
-                var acroNode = new TreeNode("AcroForm Fields");
-                acroNode.Tag = new DictionaryPropertyGridAdapter(template.AcroFormFields);
-                acroNode.ImageIndex = 2;
-                acroNode.SelectedImageIndex = 2;
+                var acroNode = new TreeNode("AcroForm Fields")
+                {
+                    Tag = new DictionaryPropertyGridAdapter(template.AcroFormFields),
+                    ImageIndex = 2,
+                    SelectedImageIndex = 2
+                };
                 treeOutline.Nodes.Add(acroNode);
             }
 
             // 2. Page Loop (Populate all pages)
             foreach (TemplatePage page in template.Pages.Values)
             {
-                var pageNode = new TreeNode($"Page {page.Page}");
-                pageNode.Tag = page; // Optional: Tag with page object if needed
-                pageNode.ImageIndex = 0;
-                pageNode.SelectedImageIndex = 0;
+                var pageNode = new TreeNode($"Page {page.Page}")
+                {
+                    Tag = page, // Optional: Tag with page object if needed
+                    ImageIndex = 0,
+                    SelectedImageIndex = 0
+                };
 
                 // A. Barcodes
-                if (page.Barcodes.Any())
+                if (page.Barcodes.Count != 0)
                 {
-                    var barcodesRoot = new TreeNode("Barcodes");
-                    barcodesRoot.ImageIndex = 3;
-                    barcodesRoot.SelectedImageIndex = 3;
+                    var barcodesRoot = new TreeNode("Barcodes")
+                    {
+                        ImageIndex = 3,
+                        SelectedImageIndex = 3
+                    };
 
                     foreach (var b in page.Barcodes)
                     {

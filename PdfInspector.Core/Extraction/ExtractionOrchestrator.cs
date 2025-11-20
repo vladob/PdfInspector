@@ -23,7 +23,7 @@ namespace PdfInspector.Core.Extraction
         private readonly PdfDocument _pdfDocument;
         private readonly PdfReader _pdfReader;
 
-        private readonly BarcodeReader _zxingReader = new BarcodeReader
+        private readonly BarcodeReader _zxingReader = new()
         {
             Formats = BarcodeFormats.Any,
             TryInvert = true
@@ -88,7 +88,7 @@ namespace PdfInspector.Core.Extraction
             PathCaptureListener? pathListener = null;
             if (Options.ExtractPaths)
             {
-                pathListener = new PathCaptureListener();
+                pathListener = new PathCaptureListener(Options);
                 composite.AddListener(pathListener);
             }
 
@@ -116,9 +116,9 @@ namespace PdfInspector.Core.Extraction
             if (textListener != null && textListener.TextSpans.Count > 0)
             {
                 // Get/Create the container section
-                var textSection = GetOrCreateSystemSection(page, "[System] Retrieved: TextBounds", pageNumber);
+                var textSection = GetOrCreateSystemSection(page, "[System] Retrieved: TextBounds");
 
-                foreach (var span in textListener.TextSpans)
+                foreach (var span in textListener.TextSpans.OrderByDescending(s => s.Rect.Top).ThenBy(s => s.Rect.Left))
                 {
                     var element = new Element
                     {
@@ -128,7 +128,8 @@ namespace PdfInspector.Core.Extraction
                         Left = span.Rect.Left,
                         Top = span.Rect.Top,
                         Right = span.Rect.Right,
-                        Bottom = span.Rect.Bottom
+                        Bottom = span.Rect.Bottom,
+                        Baseline = span.Baseline
                         // PageNumber/Owner/ParentId handled by helper
                     };
 
@@ -140,15 +141,12 @@ namespace PdfInspector.Core.Extraction
             // B. Paths -> Group into "[System] Retrieved: Shapes"
             if (pathListener != null && pathListener.Shapes.Count > 0)
             {
-                var processedShapes = PathShapeAnalyzer.Analyze(
-                    pathListener.Shapes,
-                    Options.TreatThinRectanglesAsLines,
-                    Options.RemoveDuplicatePaths
-                );
+                List<CapturedShape> processedShapes = [.. PathShapeAnalyzer.Analyze(pathListener.Shapes, Options).OrderByDescending(s => s.Rect.Top).ThenBy(s => s.Rect.Left)];
+
 
                 if (processedShapes.Count > 0)
                 {
-                    var shapeSection = GetOrCreateSystemSection(page, "[System] Retrieved: Shapes", pageNumber);
+                    var shapeSection = GetOrCreateSystemSection(page, "[System] Retrieved: Shapes");
 
                     foreach (var shape in processedShapes)
                     {
@@ -176,7 +174,8 @@ namespace PdfInspector.Core.Extraction
         }
 
         // --- HELPER: Create/Find System Section ---
-        private Element GetOrCreateSystemSection(TemplatePage page, string sectionName, int pageNumber)
+//        private Element GetOrCreateSystemSection(TemplatePage page, string sectionName, int pageNumber)
+        private Element GetOrCreateSystemSection(TemplatePage page, string sectionName)
         {
             // Look in the page's root elements
             var existing = page.Elements.FirstOrDefault(e => e.Name == sectionName && e.Type == ElementType.Section);
@@ -294,7 +293,7 @@ namespace PdfInspector.Core.Extraction
             }
         }
 
-        public void Dispose()
+        void IDisposable.Dispose()
         {
             _pdfDocument.Close();
             _pdfReader.Close();
