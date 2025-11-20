@@ -218,10 +218,10 @@ namespace PdfInspector.Domain.Model
         // Props section
         [DisplayName("Props"), JsonPropertyName("props")]
         public ElementProps Props { get; set; } = new();
-
+/*
         [JsonPropertyName("elements")]
         public List<Element> Elements { get; set; } = [];
-
+*/
         [JsonIgnore]
         public bool IsSystemContainer { get; set; } = false;
         public RetrievalKind? Retrieval { get; set; } // optional metadata
@@ -429,24 +429,18 @@ namespace PdfInspector.Domain.Model
     /// Represents a single scanned barcode, its raw text, 
     /// and its decoded, structured data.
     /// </summary>
+    /// <summary>
+    /// Represents a single scanned barcode.
+    /// </summary>
+    [JsonConverter(typeof(DecodedBarcodeConverter))] // <--- ADD THIS LINE
     public record DecodedBarcode
     {
-        /// <summary>
-        /// The identified type of the barcode (e.g., "QrFaktura", "PayBySquare").
-        /// </summary>
         [JsonPropertyName("barcodetype")]
         public required string BarcodeType { get; init; }
 
-        /// <summary>
-        /// The raw, unparsed text captured from the scanner.
-        /// </summary>
         [JsonPropertyName("capturedText")]
         public required string CapturedText { get; init; }
 
-        /// <summary>
-        /// The fully parsed, structured data object (e.g., QrFakturaData)
-        /// or null if not recognized.
-        /// </summary>
         [JsonPropertyName("decoded")]
         public object? Decoded { get; init; }
     }

@@ -39,7 +39,7 @@ namespace PdfInspector.Domain.Model
         {
             if (!Pages.TryGetValue(page, out TemplatePage? templatePage))
             {
-                templatePage = new TemplatePage { Page = page, Owner = this };
+                templatePage = new TemplatePage { Page = page, OwnerTemplate = this };
                 Pages[page] = templatePage;
             }
             return templatePage;
@@ -49,7 +49,7 @@ namespace PdfInspector.Domain.Model
         {
             if (!Pages.TryGetValue(page, out TemplatePage? templatePage))
             {
-                templatePage = new TemplatePage { Page = page, Owner = this };
+                templatePage = new TemplatePage { Page = page, OwnerTemplate = this };
                 Pages[page] = templatePage;
             }
             return templatePage.Elements;
@@ -95,8 +95,8 @@ namespace PdfInspector.Domain.Model
         [JsonPropertyName("barcodes")]
         public List<DecodedBarcode> Barcodes { get; set; } = [];
 
-        [JsonPropertyName("owner")]
-        public PdfTemplate? Owner { get; set; }
+        [JsonIgnore]
+        public PdfTemplate? OwnerTemplate { get; set; }
 
     }
 

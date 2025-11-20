@@ -62,7 +62,7 @@ namespace PdfInspector.Domain
             // FIX 3: Iterate over '.Values' because Pages is a Dictionary
             foreach (var page in template.Pages.Values)
             {
-                page.Owner = template;
+                page.OwnerTemplate = template;
 
                 foreach (var element in page.Elements)
                 {

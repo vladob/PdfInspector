@@ -204,7 +204,7 @@ namespace PdfInspector.Core.Extraction
         private void AddElementToPage(TemplatePage page, Element child, Element? parentSection)
         {
             child.PageNumber = page.Page;
-            child.OwnerTemplate = page.Owner;
+            child.OwnerTemplate = page.OwnerTemplate;
 
             if (parentSection != null)
             {
