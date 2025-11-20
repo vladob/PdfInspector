@@ -8,14 +8,14 @@ namespace PdfInspector.Core.Extraction
     public static class BarcodeDecoder
     {
 
-        public static InspectorBarcode ParseQrCodeData(string qrText)
+        public static DecodedBarcode ParseQrCodeData(string qrText)
         {
-            InspectorBarcode barcodeFound;
+            DecodedBarcode barcodeFound;
             // --- 1. Check for QR Faktura (Czech) ---
             if (qrText.StartsWith("SID*"))
             {
                 QrFakturaData fakturaData = DecodeQrFaktura(qrText);
-                barcodeFound = new InspectorBarcode
+                barcodeFound = new DecodedBarcode
                 {
                     BarcodeType = "QrFaktura",
                     CapturedText = qrText,
@@ -30,7 +30,7 @@ namespace PdfInspector.Core.Extraction
                 {
                     //var decoder = new PayBySquareDecoder();
                     PayBySquareData payData = DecodePayBySquare(qrText);
-                    barcodeFound = new InspectorBarcode
+                    barcodeFound = new DecodedBarcode
                     {
                         BarcodeType = "PayBySquare",
                         CapturedText = qrText,
@@ -41,7 +41,7 @@ namespace PdfInspector.Core.Extraction
                 catch (Exception ex)
                 {
                     Console.WriteLine($"Failed to decode bysquare string: {ex.Message}");
-                    barcodeFound = new InspectorBarcode { BarcodeType = "PayBySquare (Error)", CapturedText = qrText, Decoded = null };
+                    barcodeFound = new DecodedBarcode { BarcodeType = "PayBySquare (Error)", CapturedText = qrText, Decoded = null };
                 }
             }
             // --- 3. Check for UPN QR (Slovenian) ---
@@ -49,7 +49,7 @@ namespace PdfInspector.Core.Extraction
             {
                 //var decoder = new QrDecoder();
                 UpnQrData upnData = DecodeUpn(qrText);
-                barcodeFound = new InspectorBarcode
+                barcodeFound = new DecodedBarcode
                 {
                     BarcodeType = "UpnQr",
                     CapturedText = qrText,
@@ -60,7 +60,7 @@ namespace PdfInspector.Core.Extraction
             // --- 4. Fallback (Unknown) ---
             else
             {
-                barcodeFound = new InspectorBarcode
+                barcodeFound = new DecodedBarcode
                 {
                     BarcodeType = "Unknown",
                     CapturedText = qrText,

@@ -172,7 +172,7 @@ namespace PdfInspector.Core.Extraction
                             foreach (Barcode barcode in barcodes)
                             {
                                 if (string.IsNullOrEmpty(barcode.Text)) continue;
-                                InspectorBarcode? decoded = BarcodeDecoder.ParseQrCodeData(barcode.Text);
+                                DecodedBarcode? decoded = BarcodeDecoder.ParseQrCodeData(barcode.Text);
                                 if (decoded != null)
                                 {
                                     currentPage.Barcodes.Add(decoded);

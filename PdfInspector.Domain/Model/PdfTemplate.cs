@@ -93,9 +93,9 @@ namespace PdfInspector.Domain.Model
         public List<Element> Elements { get; set; } = [];
 
         [JsonPropertyName("barcodes")]
-        public List<InspectorBarcode> Barcodes { get; set; } = [];
+        public List<DecodedBarcode> Barcodes { get; set; } = [];
 
-        [JsonIgnore]
+        [JsonPropertyName("owner")]
         public PdfTemplate? Owner { get; set; }
 
     }

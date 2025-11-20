@@ -156,7 +156,7 @@ namespace PdfInspector.Core.Extraction
                         {
                             Id = Guid.NewGuid().ToString("N"),
                             Name = shape.Kind.ToString(),
-                            Type = ElementType.Section,
+                            Type = ElementType.Rectangle,
                             Left = shape.Rect.Left,
                             Top = shape.Rect.Top,
                             Right = shape.Rect.Right,
@@ -242,9 +242,9 @@ namespace PdfInspector.Core.Extraction
             });
         }
 
-        private List<InspectorBarcode> DecodeBitmap(Bitmap bitmap)
+        private List<DecodedBarcode> DecodeBitmap(Bitmap bitmap)
         {
-            var list = new List<InspectorBarcode>();
+            var list = new List<DecodedBarcode>();
             try
             {
                 SKBitmap skBitmap;

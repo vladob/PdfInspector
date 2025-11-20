@@ -385,7 +385,7 @@ namespace PdfInspector.WinForms
             overlay.Invalidate();
         }
 
-        private void RebuildOutlineTree(string? selectId = null, bool ensureVisible = false)
+        private void RebuildOutlineTreeOld(string? selectId = null, bool ensureVisible = false)
         {
             if (treeOutline == null || template == null) return;
 
@@ -421,7 +421,7 @@ namespace PdfInspector.WinForms
                     SelectedImageIndex = 3
                 };
 
-                foreach (InspectorBarcode barcode in currentPage.Barcodes)
+                foreach (DecodedBarcode barcode in currentPage.Barcodes)
                 {
                     // Add a sub-node for each barcode
                     TreeNode barcodeNode = new($"QR: {barcode.BarcodeType}")
@@ -508,6 +508,87 @@ namespace PdfInspector.WinForms
             treeOutline.EndUpdate();
         }
 
+        private void RebuildOutlineTree(string? selectId = null, bool ensureVisible = false)
+        {
+            if (treeOutline == null || template == null) return;
+
+            var expanded = CaptureExpandedNodeKeys(treeOutline);
+            var prevSelectedId = selectId ?? (treeOutline.SelectedNode?.Tag as Element)?.Id;
+
+            treeOutline.BeginUpdate();
+            treeOutline.Nodes.Clear();
+
+            // 1. Document-Level Data
+            if (template.AcroFormFields.Any())
+            {
+                var acroNode = new TreeNode("AcroForm Fields");
+                acroNode.Tag = new DictionaryPropertyGridAdapter(template.AcroFormFields);
+                acroNode.ImageIndex = 2;
+                acroNode.SelectedImageIndex = 2;
+                treeOutline.Nodes.Add(acroNode);
+            }
+
+            // 2. Page Loop (Populate all pages)
+            foreach (TemplatePage page in template.Pages.Values)
+            {
+                var pageNode = new TreeNode($"Page {page.Page}");
+                pageNode.Tag = page; // Optional: Tag with page object if needed
+                pageNode.ImageIndex = 0;
+                pageNode.SelectedImageIndex = 0;
+
+                // A. Barcodes
+                if (page.Barcodes.Any())
+                {
+                    var barcodesRoot = new TreeNode("Barcodes");
+                    barcodesRoot.ImageIndex = 3;
+                    barcodesRoot.SelectedImageIndex = 3;
+
+                    foreach (var b in page.Barcodes)
+                    {
+                        var bNode = new TreeNode($"QR: {b.BarcodeType}") { Tag = b.Decoded };
+                        barcodesRoot.Nodes.Add(bNode);
+                    }
+                    pageNode.Nodes.Add(barcodesRoot);
+                }
+
+                // B. Elements (Recursive)
+                // We only iterate the top-level elements (e.g., System Sections)
+                // and let the helper function handle the children.
+                foreach (var element in page.Elements)
+                {
+                    AddElementNodeRecursively(pageNode.Nodes, element);
+                }
+
+                treeOutline.Nodes.Add(pageNode);
+            }
+
+            // Restore state logic...
+            RestoreExpandedNodeKeys(treeOutline, expanded);
+            // (Rest of your selection restoration logic)
+
+            treeOutline.EndUpdate();
+        }
+
+        // --- The Recursive Helper ---
+        private void AddElementNodeRecursively(TreeNodeCollection parentCollection, Element element)
+        {
+            var node = new TreeNode($"{element.Type}: {element.Name}")
+            {
+                Tag = element,
+                Name = NodeKeyFor(element) // For state restoration
+            };
+
+            // Recursively add children
+            if (element.Children.Count > 0)
+            {
+                foreach (var child in element.Children)
+                {
+                    AddElementNodeRecursively(node.Nodes, child);
+                }
+            }
+
+            parentCollection.Add(node);
+        }
         // --- Outline state helpers ---
         private static string NodeKeyFor(Element r) => $"{r.Type}:{r.Id}";
         private const string OrphansNodeKey = "OrphansRoot";

@@ -9,6 +9,10 @@ namespace PdfInspector.WinForms
         private readonly PdfRenderer _renderer;
         private PdfTemplate _template = new();
 
+
+        // elements cache
+        private List<Element>? _cachedFlatList; 
+
         // ===== New: Modes & active section =====
         public enum EditorMode { Sections, Elements }
         public EditorMode Mode { get; set; } = EditorMode.Elements;
@@ -877,10 +881,45 @@ namespace PdfInspector.WinForms
             r.Top = Math.Max(r.Bottom, r.Top);
         }
 
-        public List<Element> GetAllOnCurrentPage()
+        public List<Element> GetAllOnCurrentPageOld()
         {
             int page = _renderer.Page + 1;
             return _template.ForPage(page);
+        }
+        public List<Element> GetAllOnCurrentPage()
+        {
+            if (_template == null) return new List<Element>();
+
+            // 1. Get the structured data from the Page object
+            var page = _template.GetPage(_renderer.Page + 1);
+
+            // 2. Flatten it for the Overlay
+            var flatList = new List<Element>();
+            if (page.Elements != null)
+            {
+                FlattenRecursive(page.Elements, flatList);
+            }
+
+            return flatList;
+        }
+
+        /// <summary>
+        /// Recursively traverses the element tree and adds everything to a flat list.
+        /// This ensures children are drawn ON TOP of parents (Z-Order).
+        /// </summary>
+        private void FlattenRecursive(IEnumerable<Element> elements, List<Element> target)
+        {
+            foreach (var el in elements)
+            {
+                // Add the parent first
+                target.Add(el);
+
+                // Then add children (so they appear "above" the parent in the list)
+                if (el.Children != null && el.Children.Count > 0)
+                {
+                    FlattenRecursive(el.Children, target);
+                }
+            }
         }
 
         public Element? GetSectionById(string id)

@@ -429,7 +429,7 @@ namespace PdfInspector.Domain.Model
     /// Represents a single scanned barcode, its raw text, 
     /// and its decoded, structured data.
     /// </summary>
-    public record InspectorBarcode
+    public record DecodedBarcode
     {
         /// <summary>
         /// The identified type of the barcode (e.g., "QrFaktura", "PayBySquare").
