@@ -154,7 +154,13 @@ namespace PdfInspector.Core.Extraction
                         {
                             Id = Guid.NewGuid().ToString("N"),
                             Name = shape.Kind.ToString(),
-                            Type = ElementType.Rectangle,
+                            Type = shape.Kind switch
+                            {
+                                ShapeKind.LineH => ElementType.HorizontalLine,
+                                ShapeKind.LineV => ElementType.VerticalLine,
+                                ShapeKind.Rectangle => ElementType.Rectangle,
+                                _ => ElementType.Rectangle // Fallback default
+                            },
                             Left = shape.Rect.Left,
                             Top = shape.Rect.Top,
                             Right = shape.Rect.Right,

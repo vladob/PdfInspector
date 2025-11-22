@@ -157,7 +157,7 @@ namespace PdfInspector.Core.Parsing
             else if (width > height) 
                 kind = ShapeKind.LineH;
 
-            Shapes.Add(new CapturedShape(ShapeKind.Undefined, segments, pdfRect, style));
+            Shapes.Add(new CapturedShape(kind, segments, pdfRect, style));
         }
 
         private static Vector TransformPoint(iText.Kernel.Geom.Point p, iText.Kernel.Geom.Matrix ctm)

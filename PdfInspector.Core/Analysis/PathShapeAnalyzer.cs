@@ -13,7 +13,7 @@ namespace PdfInspector.Core.Analysis
         public static List<CapturedShape> Analyze(List<CapturedShape> rawShapes, ExtractionOptions options)
         {
             var result = new List<CapturedShape>();
-            ShapeKind kind = ShapeKind.Rectangle;
+            //ShapeKind kind = ShapeKind.Rectangle;
 
             // 1. Optimization: Remove Duplicates
             if (options.RemoveDuplicatePaths)
@@ -36,7 +36,7 @@ namespace PdfInspector.Core.Analysis
                 }
 */                    
                 // 3. Create the Analysis Model
-                CapturedShape shape = new(kind, raw.Segments, raw.Rect, raw.Style);
+                CapturedShape shape = new(raw.Kind, raw.Segments, raw.Rect, raw.Style);
 
                 result.Add(shape);
             }
