@@ -92,7 +92,7 @@ namespace PdfInspector.WinForms
         /// </summary>
         private IEnumerable<Element> GetEntitiesForProcessing()
         {
-            if (_renderer.Document == null) return Enumerable.Empty<Element>();
+            if (_renderer.Document == null) return [];
 
             var pageNum = _renderer.Page + 1;
             var pageData = _template.GetPage(pageNum); // Safe get
@@ -107,7 +107,7 @@ namespace PdfInspector.WinForms
             {
                 // If no section is active, we can't edit children safely (or maybe we show orphans).
                 // Assuming strict hierarchy for now:
-                if (string.IsNullOrEmpty(ActiveSectionId)) return Enumerable.Empty<Element>();
+                if (string.IsNullOrEmpty(ActiveSectionId)) return [];
 
                 // Find the active section object
                 var section = pageData.Elements.FirstOrDefault(e => e.Id == ActiveSectionId);
@@ -182,21 +182,19 @@ namespace PdfInspector.WinForms
                     Rectangle canvas = ClientRectangle;
 
                     // "Dim" the outside using a Region exclusion
-                    using (Region region = new Region(canvas))
+                    using (Region region = new(canvas))
                     {
                         region.Exclude(secRect);
-                        using (var brush = new SolidBrush(Color.FromArgb(100, Color.Black)))
-                        {
-                            g.FillRegion(brush, region);
-                        }
+                        using var brush = new SolidBrush(Color.FromArgb(100, Color.Black));
+                        g.FillRegion(brush, region);
                     }
 
                     // Draw Section Outline
-                    using (var pen = new Pen(Color.Gray, 1) { DashStyle = DashStyle.Dash })
-                    {
-                        g.DrawRectangle(pen, secRect);
-                        g.DrawString($"Editing: {section.Name}", SystemFonts.CaptionFont, Brushes.White, secRect.Left, secRect.Top - 16);
-                    }
+                    using var pen = new Pen(Color.Gray, 1) { DashStyle = DashStyle.Dash };
+                    g.DrawRectangle(pen, secRect);
+                    // Use the Control's default font if CaptionFont is somehow missing
+                    Font fontToUse = SystemFonts.CaptionFont ?? this.Font;
+                    g.DrawString($"Editing: {section.Name}", fontToUse, Brushes.White, secRect.Left, secRect.Top - 16);
                 }
             }
 
@@ -204,7 +202,7 @@ namespace PdfInspector.WinForms
             // (Already handled by GetEntitiesForProcessing logic implicitly)
         }
 
-        private void DrawHandles(Graphics g, Rectangle r)
+        private static void DrawHandles(Graphics g, Rectangle r)
         {
             foreach (var p in GetHandlePoints(r))
             {
@@ -394,7 +392,7 @@ namespace PdfInspector.WinForms
             else
             {
                 var parent = pageData.Elements.FirstOrDefault(p => p.Id == el.ParentId); // Or recursively find
-                if (parent == null) parent = _template.FindById(el.ParentId); // Fallback
+                parent ??= _template.FindById(el.ParentId); // Fallback
                 parent?.Children.Remove(el);
             }
         }
@@ -475,7 +473,7 @@ namespace PdfInspector.WinForms
             return null;
         }
 
-        private HandleHit HitTestHandles(Rectangle rect, Point pt)
+        private static HandleHit HitTestHandles(Rectangle rect, Point pt)
         {
             foreach (var p in GetHandlePoints(rect))
             {
@@ -525,65 +523,11 @@ namespace PdfInspector.WinForms
 
         // --- COORDINATE MATH ---
 
-        // --- COORDINATE MATH --------------------------------------------------
-
-        private Rectangle GetPageBoundsOnScreenOld()
-        {
-            var pageSize = _renderer.Document!.PageSizes[_renderer.Page];
-
-            // 1. Calculate Actual Zoom
-            // PdfiumViewer's Fit modes ignore the .Zoom property and calculate based on client size.
-            // We must replicate that logic to know how big the page actually is on screen.
-            double zoom = _renderer.Zoom;
-            double viewportW = this.Width;
-            double viewportH = this.Height;
-
-            if (_renderer.ZoomMode == PdfViewerZoomMode.FitWidth)
-            {
-                zoom = viewportW / pageSize.Width;
-            }
-            else if (_renderer.ZoomMode == PdfViewerZoomMode.FitHeight)
-            {
-                zoom = viewportH / pageSize.Height;
-            }
-            else if (_renderer.ZoomMode == PdfViewerZoomMode.FitBest)
-            {
-                zoom = Math.Min(viewportW / pageSize.Width, viewportH / pageSize.Height);
-            }
-
-            int pxW = (int)(pageSize.Width * zoom);
-            int pxH = (int)(pageSize.Height * zoom);
-
-            // 2. Calculate Position (Center vs. Scroll)
-            // If the page is smaller than the view, Pdfium centers it.
-            // If larger, it aligns top-left and we must account for the scroll offset.
-
-            int x, y;
-
-            // Get scroll offset from parent (AutoScrollPosition returns negative values)
-            Point scroll = _renderer.DisplayRectangle.Location;
-
-            // Horizontal Alignment
-            if (pxW < viewportW)
-                x = (int)((viewportW - pxW) / 2); // Center
-            else
-                x = scroll.X; // Use scroll offset
-
-            // Vertical Alignment
-            if (pxH < viewportH)
-                y = (int)((viewportH - pxH) / 2); // Center
-            else
-                y = scroll.Y; // Use scroll offset
-
-            return new Rectangle(x, y, pxW, pxH);
-        }
-
         private Rectangle GetPageBoundsOnScreen()
         {
 
             var pageSize = _renderer.Document!.PageSizes[_renderer.Page];
-
-            double scaleOrg = _renderer.ZoomMode switch
+            _ = _renderer.ZoomMode switch
             {
                 PdfViewerZoomMode.FitWidth => _renderer.ClientSize.Width / pageSize.Width,
                 PdfViewerZoomMode.FitHeight => _renderer.ClientSize.Height / pageSize.Height,
@@ -614,7 +558,6 @@ namespace PdfInspector.WinForms
 
             // Vertical: TOP-ALIGN to match PdfRenderer behavior when page is shorter than viewport.
             // (This fixes the visual mismatch you saw when zoom < 100% in FitWidth.)
-            //int offsetY = displY;
             int offsetY = 6;
 
             if (lastZoom != _renderer.Zoom)
@@ -643,6 +586,7 @@ namespace PdfInspector.WinForms
             return new PointF(pdfX, pdfY);
         }
 
+        /*
         private PdfRect ScreenToPdf(Rectangle screenRect)
         {
             var pb = GetPageBoundsOnScreen();
@@ -660,7 +604,7 @@ namespace PdfInspector.WinForms
 
             return new PdfRect(left, top, right, bottom);
         }
-
+*/
         private Rectangle PdfToScreen(Element r)
         {
             var pb = GetPageBoundsOnScreen();
@@ -679,55 +623,13 @@ namespace PdfInspector.WinForms
             return Rectangle.FromLTRB(x1, y1, x2, y2);
         }
 
-        private Rectangle PdfToScreenOld(Element el)
-        {
-            var bounds = GetRenderedPageBounds();
-            var pageSize = _renderer.Document!.PageSizes[_renderer.Page];
-
-            // PDF: (0,0) is Bottom-Left. WinForms: (0,0) is Top-Left.
-            // X matches normally.
-            // Y needs inversion: PdfTop(High) -> ScreenTop(Low).
-
-            double scaleX = bounds.Width / (double)pageSize.Width;
-            double scaleY = bounds.Height / (double)pageSize.Height;
-
-            int x = bounds.Left + (int)(el.Left * scaleX);
-            int w = (int)((el.Right - el.Left) * scaleX);
-
-            // PDF Y=Top is actually the visual Top, but mathematically the High number.
-            // Screen Y = Bounds.Top + (PageHeight - PDF_Top) * Scale
-            int y = bounds.Top + (int)((pageSize.Height - el.Top) * scaleY);
-            int h = (int)((el.Top - el.Bottom) * scaleY);
-
-            return new Rectangle(x, y, w, h);
-        }
-
-        private PointF ScreenToPdfOld(Point pt)
-        {
-            var bounds = GetRenderedPageBounds();
-            var pageSize = _renderer.Document!.PageSizes[_renderer.Page];
-
-            double scaleX = bounds.Width / (double)pageSize.Width;
-            double scaleY = bounds.Height / (double)pageSize.Height;
-
-            float pdfX = (float)((pt.X - bounds.Left) / scaleX);
-
-            // Invert Y
-            // ScreenY = Bounds.Top + (PageH - PdfY) * Scale
-            // (ScreenY - Bounds.Top) / Scale = PageH - PdfY
-            // PdfY = PageH - ((ScreenY - Bounds.Top) / Scale)
-            float pdfY = (float)(pageSize.Height - ((pt.Y - bounds.Top) / scaleY));
-
-            return new PointF(pdfX, pdfY);
-        }
-
         private PointF CalculatePdfDelta(Point startScreen, Point currentScreen)
         {
             var p1 = ScreenToPdf(startScreen);
             var p2 = ScreenToPdf(currentScreen);
             return new PointF(p2.X - p1.X, p2.Y - p1.Y);
         }
-
+/*
         private Rectangle GetRenderedPageBounds()
         {
             // PdfRenderer logic: it fits/centers the page in the control area based on zoom.
@@ -735,7 +637,7 @@ namespace PdfInspector.WinForms
 
             // Calculate available space
             int clientW = Width;
-            int clientH = Height;
+            //int clientH = Height;
 
             // Apply Zoom to actual PDF dimensions
             // Note: PdfiumViewer's Zoom property is a multiplier (1.0 = 100%).
@@ -746,8 +648,8 @@ namespace PdfInspector.WinForms
             // For overlay purposes, we can cheat slightly if we assume the PdfRenderer is filling the client area properly.
 
             // However, PdfiumViewer usually has logic like:
-            double docRatio = pageSize.Width / pageSize.Height;
-            double clientRatio = (double)clientW / clientH;
+            //double docRatio = pageSize.Width / pageSize.Height;
+            //double clientRatio = (double)clientW / clientH;
 
             // Since PdfRenderer handles scrollbars, the "DisplayRectangle" of the renderer *is* the full virtual canvas.
             // But our OverlayControl is likely docked Fill *over* the Renderer? 
@@ -776,10 +678,10 @@ namespace PdfInspector.WinForms
             // If the user scrolls, the Overlay needs to scroll. 
             // In standard implementations, we treat Overlay as Full Screen and calculate offset.
         }
-
+*/
         // --- HELPERS ---
 
-        private List<Point> GetHandlePoints(Rectangle r)
+        private static List<Point> GetHandlePoints(Rectangle r)
         {
             int mx = r.Left + r.Width / 2;
             int my = r.Top + r.Height / 2;
@@ -793,7 +695,7 @@ namespace PdfInspector.WinForms
 
         private void CaptureGeometrySnapshot()
         {
-            _geometrySnapshot = new Dictionary<string, Element>();
+            _geometrySnapshot = [];
             foreach (var id in _selectionIds)
             {
                 var el = FindVisibleElementById(id);

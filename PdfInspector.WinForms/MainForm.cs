@@ -76,9 +76,6 @@ namespace PdfInspector.WinForms
 
         private void InitializeAditionalComponents()
         {
-
-
-
             split.Panel1.Controls.Add(renderer);
             renderer.Controls.Add(overlay);
             overlay.BringToFront();
@@ -125,8 +122,6 @@ namespace PdfInspector.WinForms
 
         private void OnOverlay_SelectionChanged(Element? sel)
         {
-            //_lastSelectedId = sel?.Id;
-
             if (sel != null)
             {
                 sel.Props.Owner = sel;  // <-- critical for AnchorConverter
@@ -187,7 +182,6 @@ namespace PdfInspector.WinForms
 
         private void OnThemeCombo_Changed(object sender, EventArgs e)
         {
-            //overlay.CurrentTheme = Enum.Parse<OverlayControl.Theme>((string)themeCombo.SelectedItem!);
             overlay.Invalidate();
         }
 
@@ -246,7 +240,6 @@ namespace PdfInspector.WinForms
             template = TemplateSerializer.LoadAuto(json);   // NEW: loads Preferred or Current
 
             overlay.SetTemplate(template);
-            //RefreshSectionPicker();
             RebuildOutlineTree(selectId: (props.SelectedObject as Element)?.Id, ensureVisible: true);
             RebuildChildrenList();
             overlay.Focus();
@@ -329,49 +322,6 @@ namespace PdfInspector.WinForms
             if (numericZoomPct == null) return;
         }
 
-        private void RebuildChildrenListOld()
-        {
-            if (lstChildren == null) return;
-            lstChildren.BeginUpdate();
-            lstChildren.Items.Clear();
-            _childrenBacking.Clear();
-
-            if (props.SelectedObject is Element sel && sel.Type == ElementType.Section)
-            {
-                //List<Element> all = overlay.GetAllOnCurrentPage();
-                List<Element> all = GetAllElementsOnCurrentPage();
-                List<Element> kids = [.. all.Where(x => x.ParentId == sel.Id).OrderByDescending(x => x.Top).ThenBy(x => x.Left)];
-
-                foreach (Element? k in kids)
-                {
-                    _childrenBacking.Add(k);
-                    lstChildren.Items.Add($"{k.Type}: {k.Name}");
-                }
-            }
-            else
-            {
-                // Show ORPHANS when no section is selected (your point #3)
-//                List<Element> pageAll = overlay.GetAllOnCurrentPage();
-                List<Element> pageAll = GetAllElementsOnCurrentPage();
-                List<Element> orphans = [.. pageAll.Where(x => x.Type != ElementType.Section && x.ParentId == null)
-                                     .OrderByDescending(x => x.Top).ThenBy(x => x.Left)];
-
-                if (orphans.Count == 0)
-                {
-                    lstChildren.Items.Add("(Select a Section to see its children)");
-                }
-                else
-                {
-                    foreach (Element? k in orphans)
-                    {
-                        _childrenBacking.Add(k);
-                        lstChildren.Items.Add($"{k.Type}: {k.Name}");
-                    }
-                }
-            }
-            lstChildren.EndUpdate();
-        }
-
         private void RebuildChildrenList()
         {
             if (lstChildren == null) return;
@@ -435,135 +385,12 @@ namespace PdfInspector.WinForms
             overlay.Invalidate();
         }
 
-        private void RebuildOutlineTreeOld(string? selectId = null, bool ensureVisible = false)
-        {
-            if (treeOutline == null || template == null) return;
-
-            // Capture state before rebuild
-            HashSet<string> expanded = CaptureExpandedNodeKeys(treeOutline);
-            string? prevSelectedId = selectId ?? (treeOutline.SelectedNode?.Tag as Element)?.Id;
-            string? prevTopKey = treeOutline.TopNode?.Name;
-
-            treeOutline.BeginUpdate();
-            treeOutline.Nodes.Clear();
-
-            if (template.AcroFormFields.Any())
-            {
-                TreeNode acroNode = new("AcroForm Fields")
-                {
-                    // Wrap the dictionary in our new adapter
-                    Tag = new DictionaryPropertyGridAdapter(template.AcroFormFields),
-
-                    Name = "AcroFormNode",
-                    ImageIndex = 2,
-                    SelectedImageIndex = 2
-                };
-                treeOutline.Nodes.Add(acroNode);
-            }
-
-            TemplatePage currentPage = template.GetPage(renderer.Page + 1);
-            if (currentPage.Barcodes.Count != 0)
-            {
-                TreeNode barcodesRootNode = new("Barcodes")
-                {
-                    Name = "BarcodesNode",
-                    ImageIndex = 3, // Use a new icon
-                    SelectedImageIndex = 3
-                };
-
-                foreach (DecodedBarcode barcode in currentPage.Barcodes)
-                {
-                    // Add a sub-node for each barcode
-                    TreeNode barcodeNode = new($"QR: {barcode.BarcodeType}")
-                    {
-                        // Tag the node with the *decoded object* for the PropertyGrid
-                        Tag = barcode.Decoded,
-                        Name = barcode.CapturedText, // Use raw text as key
-                        ImageIndex = 3,
-                        SelectedImageIndex = 3
-                    };
-                    barcodesRootNode.Nodes.Add(barcodeNode);
-                }
-                treeOutline.Nodes.Add(barcodesRootNode);
-            }
-
-            List<Element> all = new List<Element>();
-//            List<Element> all = overlay.GetAllOnCurrentPage();
-
-            // Sections (top-level)
-            List<Element> sections = [.. all.Where(x => x.Type == ElementType.Section)
-                              .OrderByDescending(x => x.Top).ThenBy(x => x.Left)];
-
-            foreach (Element? s in sections)
-            {
-                TreeNode secNode = new($"{s.Type}: {s.Name}") { Tag = s, Name = NodeKeyFor(s) };
-
-                // Children in that section (placeholders/values/columns/etc.)
-                IOrderedEnumerable<Element> kids = all.Where(x => x.ParentId == s.Id)
-                              .OrderByDescending(x => x.Top).ThenBy(x => x.Left);
-                foreach (Element? k in kids)
-                    secNode.Nodes.Add(new TreeNode($"{k.Type}: {k.Name}") { Tag = k, Name = NodeKeyFor(k) });
-
-                treeOutline.Nodes.Add(secNode);
-            }
-
-            // Orphans (optional group)
-            List<Element> orphans = [.. all.Where(x => x.Type != ElementType.Section && x.ParentId == null)
-                             .OrderBy(x => x.Type).ThenBy(x => x.Name)];
-            if (orphans.Count > 0)
-            {
-                TreeNode root = new("Ungrouped") { Name = OrphansNodeKey };
-                foreach (Element? k in orphans)
-                    root.Nodes.Add(new TreeNode($"{k.Type}: {k.Name}") { Tag = k, Name = NodeKeyFor(k) });
-                treeOutline.Nodes.Add(root);
-            }
-
-            // Restore expand/collapse
-            RestoreExpandedNodeKeys(treeOutline, expanded);
-
-            // Ensure parent expanded if selected node would be hidden in a collapsed branch
-            TreeNode? nodeToSelect = null;
-            if (!string.IsNullOrEmpty(prevSelectedId))
-            {
-                nodeToSelect = FindNode(treeOutline, n => (n.Tag as Element)?.Id == prevSelectedId);
-                if (nodeToSelect != null)
-                {
-                    // Expand ancestors so it's visible
-                    TreeNode p = nodeToSelect.Parent;
-                    while (p != null) { p.Expand(); p = p.Parent; }
-                    SelectChild(e => e.Id == prevSelectedId);
-                }
-            }
-
-            if (nodeToSelect == null && !string.IsNullOrEmpty(prevTopKey))
-            {
-                nodeToSelect = FindNode(treeOutline, n => n.Name == prevTopKey);
-            }
-
-            // Select node
-            if (nodeToSelect != null)
-            {
-                treeOutline.SelectedNode = nodeToSelect;
-                if (ensureVisible) nodeToSelect.EnsureVisible();
-            }
-            else
-            {
-                // Try to restore scroll/TopNode if selection not found
-                if (!string.IsNullOrEmpty(prevTopKey))
-                {
-                    TreeNode? top = FindNode(treeOutline, n => n.Name == prevTopKey);
-                    if (top != null) treeOutline.TopNode = top;
-                }
-            }
-            treeOutline.EndUpdate();
-        }
-
-        private void RebuildOutlineTree(string? selectId = null, bool ensureVisible = false)
+         private void RebuildOutlineTree(string? selectId = null, bool ensureVisible = false)
         {
             if (treeOutline == null || template == null) return;
 
             var expanded = CaptureExpandedNodeKeys(treeOutline);
-            var prevSelectedId = selectId ?? (treeOutline.SelectedNode?.Tag as Element)?.Id;
+            //var prevSelectedId = selectId ?? (treeOutline.SelectedNode?.Tag as Element)?.Id;
 
             treeOutline.BeginUpdate();
             treeOutline.Nodes.Clear();
@@ -626,7 +453,7 @@ namespace PdfInspector.WinForms
         }
 
         // --- The Recursive Helper ---
-        private void AddElementNodeRecursively(TreeNodeCollection parentCollection, Element element)
+        private static void AddElementNodeRecursively(TreeNodeCollection parentCollection, Element element)
         {
             var node = new TreeNode($"{element.Type}: {element.Name}")
             {
@@ -803,7 +630,7 @@ namespace PdfInspector.WinForms
                     MessageBox.Show("Extraction Complete!");
                 }
                 else
-
+/*
                 if (sender == miPreloadAll)
                 {
                     Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
@@ -856,6 +683,7 @@ namespace PdfInspector.WinForms
                     message += $"Closed areas found: {rectanglesFound}" + System.Environment.NewLine ;
                     message += $"Execution time {elapsedMs} ms";
                 }
+*/
                 RebuildOutlineTree(null, true);
                 overlay.Invalidate();
             }
@@ -864,7 +692,7 @@ namespace PdfInspector.WinForms
                 message = "No PDF document is loaded.";
             }
 
-            UiHelpers.ShowMessageBoxCentered(this, message, "PdfInspector");
+            //UiHelpers.ShowMessageBoxCentered(this, message, "PdfInspector");
             //Debug.WriteLine(message);
         }
 

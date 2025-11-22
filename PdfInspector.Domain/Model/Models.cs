@@ -9,13 +9,13 @@ namespace PdfInspector.Domain.Model
 
     public record VectorRect(float Left, float Bottom, float Right, float Top, bool Filled, bool Stroked, int Page);
 
+    /*
     public interface IPdfGeometryExtractor
     {
         IReadOnlyList<TextSpan> CaptureTextSpans(int? page = null);
         IReadOnlyList<VectorRect> GetRectangles(int? page = null);
     }
-
-    public record TextSpanOld(string Text, float Left, float Bottom, float Right, float Top, int Page);
+    */
 
     /// <summary>
     /// Represents a raw chunk of text extracted from the PDF stream.
@@ -38,15 +38,6 @@ namespace PdfInspector.Domain.Model
         Polyline,
         Undefined
     }
-
-    public record CapturedShapeOld(
-        int Page,
-        ShapeKind Kind,
-        RectF Bounds,
-        bool? Visible,
-        float LineWidth,
-        List<PathSegment> Segments
-    );
 
     public record CapturedShape(
         ShapeKind Kind,
@@ -77,35 +68,9 @@ namespace PdfInspector.Domain.Model
         Unknown
     }
 
-    public record PathSegmentOld(
-        PathOperation Op,
-        float X1, float Y1,
-        float? X2 = null,
-        float? Y2 = null,
-        float? X3 = null,
-        float? Y3 = null,
-        bool? Fill = null,
-        float? H = null,
-        float? W = null,
-        float? LineWidth = null,
-        bool? Stroke = null,
-        float? X = null,
-        float? Y = null
-    );
-
     public record PathSegment(
         PathOperation Op,
         List<PointF> Points
-    );
-
-
-
-    public record PathStyleOld(
-        float LineWidth,
-        bool? Stroke,
-        bool? Fill,
-        float[] DashArray,
-        float DashPhase
     );
 
     public record PathStyle(
@@ -114,6 +79,7 @@ namespace PdfInspector.Domain.Model
         string FillColor    // e.g. "None" or "#FFFFFF"
     );
 
+    /*
     public class PathShape
     {
         public int Page { get; init; }
@@ -121,7 +87,8 @@ namespace PdfInspector.Domain.Model
         //public PathStyle Style { get; init; } = new PathStyle(1f, true, false, [], 0f);
         public PathStyle Style { get; init; } = new PathStyle(1f, "#000000", "None");
     }
-
+    */
+    /*
     public record DetectedRect(
         int Page, 
         float Left, 
@@ -130,7 +97,7 @@ namespace PdfInspector.Domain.Model
         float Bottom, 
         float LineWidth
     );
-
+    */
     public class Element
     {
         [JsonIgnore]

@@ -12,7 +12,7 @@ namespace PdfInspector.Core.Parsing
 
         public List<DebugPoints> DebugInfo { get; } = [];
 
-        public ExtractionOptions? Options { get; set; } = options;
+        public ExtractionOptions Options { get; set; } = options;
 
         private ShapeKind kind = ShapeKind.Undefined;
 
@@ -35,7 +35,7 @@ namespace PdfInspector.Core.Parsing
             double debugLinearApproximationY = 0;
 
 
-            IList<Point> debugLinearApproximation = null;
+            IList<Point>? debugLinearApproximation = null;
 
 
             List<PathSegment> segments = [];

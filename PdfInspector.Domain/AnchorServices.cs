@@ -8,7 +8,9 @@ namespace PdfInspector.Domain
     {
         // MainForm should set this once:
         // AnchorServices.GetCurrentPageItems = () => _overlay.GetAllOnCurrentPage();
-        public static Func<IEnumerable<Element>>? GetCurrentPageItems;
+        private static Func<IEnumerable<Element>>? getCurrentPageItems;
+
+        public static Func<IEnumerable<Element>>? GetCurrentPageItems { get => getCurrentPageItems; set => getCurrentPageItems = value; }
     }
 
     public sealed class AnchorConverter : StringConverter

@@ -174,8 +174,7 @@ namespace PdfInspector.Core.Extraction
         }
 
         // --- HELPER: Create/Find System Section ---
-//        private Element GetOrCreateSystemSection(TemplatePage page, string sectionName, int pageNumber)
-        private Element GetOrCreateSystemSection(TemplatePage page, string sectionName)
+        private static Element GetOrCreateSystemSection(TemplatePage page, string sectionName)
         {
             // Look in the page's root elements
             var existing = page.Elements.FirstOrDefault(e => e.Name == sectionName && e.Type == ElementType.Section);
@@ -200,7 +199,7 @@ namespace PdfInspector.Core.Extraction
         }
 
         // --- HELPER: Hierarchical Addition ---
-        private void AddElementToPage(TemplatePage page, Element child, Element? parentSection)
+        private static void AddElementToPage(TemplatePage page, Element child, Element? parentSection)
         {
             child.PageNumber = page.Page;
             child.OwnerTemplate = page.OwnerTemplate;
@@ -297,6 +296,9 @@ namespace PdfInspector.Core.Extraction
         {
             _pdfDocument.Close();
             _pdfReader.Close();
+
+            // Tell the Garbage Collector that this object is already cleaned up
+            GC.SuppressFinalize(this);
         }
     }
 }
