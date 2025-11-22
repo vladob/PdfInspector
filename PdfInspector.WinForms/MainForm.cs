@@ -106,7 +106,7 @@ namespace PdfInspector.WinForms
 
             miExit = new ToolStripMenuItem("E&xit", null, (_, __) => Close());
 
-            AnchorServices.GetCurrentPageItems = () => overlay.GetAllOnCurrentPage();
+            AnchorServices.GetCurrentPageItems = () => GetAllElementsOnCurrentPage();
         }
 
         private void OnProperty_ValueChanged(object s, PropertyValueChangedEventArgs e)
@@ -114,7 +114,8 @@ namespace PdfInspector.WinForms
             // If ParentId changed, update ParentName
             if (props.SelectedObject is Element r && !string.IsNullOrEmpty(r.ParentId))
             {
-                r.ParentName = overlay.GetSectionById(r.ParentId!)?.Name;
+                //r.ParentName = overlay.GetSectionById(r.ParentId!)?.Name;
+                r.ParentName = FindSection(r.ParentId!)?.Name;
             }
             else if (props.SelectedObject is Element r2) r2.ParentName = null;
             overlay.Invalidate();
@@ -131,7 +132,8 @@ namespace PdfInspector.WinForms
                 sel.Props.Owner = sel;  // <-- critical for AnchorConverter
 
                 sel.ParentName = !string.IsNullOrEmpty(sel.ParentId)
-                    ? overlay.GetSectionById(sel.ParentId!)?.Name
+                    //? overlay.GetSectionById(sel.ParentId!)?.Name
+                    ? FindSection(sel.ParentId!)?.Name
                     : null;
                 props.SelectedObject = sel;
                 if (sel.Type == ElementType.Section)
@@ -167,7 +169,7 @@ namespace PdfInspector.WinForms
 
         private void OnOrphanChk_Changed(object sender, EventArgs e)
         {
-            overlay.AllowOrphanElements = orphanChk.Checked;
+            //overlay.AllowOrphanElements = orphanChk.Checked;
             if (!orphanChk.Checked && overlay.Mode == OverlayControl.EditorMode.Elements)
                 overlay.SetMode(OverlayControl.EditorMode.Elements);
         }
@@ -185,7 +187,7 @@ namespace PdfInspector.WinForms
 
         private void OnThemeCombo_Changed(object sender, EventArgs e)
         {
-            overlay.CurrentTheme = Enum.Parse<OverlayControl.Theme>((string)themeCombo.SelectedItem!);
+            //overlay.CurrentTheme = Enum.Parse<OverlayControl.Theme>((string)themeCombo.SelectedItem!);
             overlay.Invalidate();
         }
 
@@ -226,7 +228,7 @@ namespace PdfInspector.WinForms
             TemplatePage templatePage = template.GetPage(1); // ensure page 1 exists
             templatePage.Size = doc.PageSizes[0];
             //overlay.SetDocument(doc);
-            overlay.SetDocument();
+            //overlay.SetDocument();
 
             RefreshPageUi();
             RebuildOutlineTree(selectId: (props.SelectedObject as Element)?.Id, ensureVisible: true);
@@ -327,7 +329,7 @@ namespace PdfInspector.WinForms
             if (numericZoomPct == null) return;
         }
 
-        private void RebuildChildrenList()
+        private void RebuildChildrenListOld()
         {
             if (lstChildren == null) return;
             lstChildren.BeginUpdate();
@@ -336,7 +338,8 @@ namespace PdfInspector.WinForms
 
             if (props.SelectedObject is Element sel && sel.Type == ElementType.Section)
             {
-                List<Element> all = overlay.GetAllOnCurrentPage();
+                //List<Element> all = overlay.GetAllOnCurrentPage();
+                List<Element> all = GetAllElementsOnCurrentPage();
                 List<Element> kids = [.. all.Where(x => x.ParentId == sel.Id).OrderByDescending(x => x.Top).ThenBy(x => x.Left)];
 
                 foreach (Element? k in kids)
@@ -348,7 +351,8 @@ namespace PdfInspector.WinForms
             else
             {
                 // Show ORPHANS when no section is selected (your point #3)
-                List<Element> pageAll = overlay.GetAllOnCurrentPage();
+//                List<Element> pageAll = overlay.GetAllOnCurrentPage();
+                List<Element> pageAll = GetAllElementsOnCurrentPage();
                 List<Element> orphans = [.. pageAll.Where(x => x.Type != ElementType.Section && x.ParentId == null)
                                      .OrderByDescending(x => x.Top).ThenBy(x => x.Left)];
 
@@ -368,6 +372,51 @@ namespace PdfInspector.WinForms
             lstChildren.EndUpdate();
         }
 
+        private void RebuildChildrenList()
+        {
+            if (lstChildren == null) return;
+            lstChildren.BeginUpdate();
+            lstChildren.Items.Clear();
+            _childrenBacking.Clear();
+
+            // 1. If a Section is selected, show its direct children
+            if (props.SelectedObject is Element sel && sel.Type == ElementType.Section)
+            {
+                // Use the Children list directly from the model
+                var kids = sel.Children.OrderByDescending(x => x.Top).ThenBy(x => x.Left);
+
+                foreach (Element k in kids)
+                {
+                    _childrenBacking.Add(k);
+                    lstChildren.Items.Add($"{k.Type}: {k.Name}");
+                }
+            }
+            else
+            {
+                // 2. If no section selected, show "Orphans" (Top-level items that aren't Sections)
+                var page = template.GetPage(renderer.Page + 1);
+
+                // In the new Hierarchy, Orphans are simply root elements that are NOT sections
+                var orphans = page.Elements
+                                  .Where(x => x.Type != ElementType.Section)
+                                  .OrderByDescending(x => x.Top).ThenBy(x => x.Left);
+
+                if (!orphans.Any())
+                {
+                    lstChildren.Items.Add("(Select a Section to see its children)");
+                }
+                else
+                {
+                    foreach (Element k in orphans)
+                    {
+                        _childrenBacking.Add(k);
+                        lstChildren.Items.Add($"{k.Type}: {k.Name}");
+                    }
+                }
+            }
+            lstChildren.EndUpdate();
+        }
+
         private void SelectItemInList(Element r)
         {
             // Ensure we’re in Elements mode so dimming/selection behaves as intended
@@ -377,7 +426,8 @@ namespace PdfInspector.WinForms
             }
 
             // Select on canvas and (if element) activate its parent section
-            overlay.SelectById(r.Id, ensureActiveSectionForElements: true);
+            //overlay.SelectById(r.Id, ensureActiveSectionForElements: true);
+            overlay.SelectElement(r);
 
             // Update property grid and section picker UI
             props.SelectedObject = r;
@@ -437,8 +487,8 @@ namespace PdfInspector.WinForms
                 treeOutline.Nodes.Add(barcodesRootNode);
             }
 
-
-            List<Element> all = overlay.GetAllOnCurrentPage();
+            List<Element> all = new List<Element>();
+//            List<Element> all = overlay.GetAllOnCurrentPage();
 
             // Sections (top-level)
             List<Element> sections = [.. all.Where(x => x.Type == ElementType.Section)
@@ -687,13 +737,30 @@ namespace PdfInspector.WinForms
                 {
                     // Remove from the underlying page list shown by the overlay
                     // Replace `overlay` with your OverlayControl instance name:
-                    List<Element> pageList = overlay.GetAllOnCurrentPage();
-                    pageList.RemoveAll(r => r.Id == re.Id);
-
+                    /*
+                                        List<Element> pageList = overlay.GetAllOnCurrentPage();
+                                        pageList.RemoveAll(r => r.Id == re.Id);
+                    */
                     // If you want cascading delete for a section, also:
                     // pageList.RemoveAll(r => r.ParentId == re.Id);
 
                     // Update UI: remove node, clear props, and repaint overlay
+
+                    // Find the list that contains this element
+                    var page = template.GetPage(renderer.Page + 1);
+
+                    if (string.IsNullOrEmpty(re.ParentId))
+                    {
+                        // It's a root element
+                        page.Elements.Remove(re);
+                    }
+                    else
+                    {
+                        // It's a child, find the parent
+                        var parent = GetAllElementsOnCurrentPage().FirstOrDefault(e => e.Id == re.ParentId);
+                        parent?.Children.Remove(re);
+                    }
+
                     node.Remove();
                     props.SelectedObject = null;
                     overlay.Invalidate();
@@ -799,6 +866,32 @@ namespace PdfInspector.WinForms
 
             UiHelpers.ShowMessageBoxCentered(this, message, "PdfInspector");
             //Debug.WriteLine(message);
+        }
+
+        // Helper in MainForm to replicate the old "Get All" behavior
+        private List<Element> GetAllElementsOnCurrentPage()
+        {
+            var page = template.GetPage(renderer.Page + 1);
+            var flatList = new List<Element>();
+
+            void AddRecursively(IEnumerable<Element> input)
+            {
+                foreach (var el in input)
+                {
+                    flatList.Add(el);
+                    if (el.Children.Count > 0) AddRecursively(el.Children);
+                }
+            }
+
+            AddRecursively(page.Elements);
+            return flatList;
+        }
+
+        private Element? FindSection(string id)
+        {
+            var page = template.GetPage(renderer.Page + 1);
+            // Assuming Sections are always at the root level:
+            return page.Elements.FirstOrDefault(e => e.Id == id && e.Type == ElementType.Section);
         }
     }
 }
