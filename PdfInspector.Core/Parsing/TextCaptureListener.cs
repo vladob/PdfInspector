@@ -23,9 +23,9 @@ namespace PdfInspector.Core.Parsing
             if (string.IsNullOrWhiteSpace(text)) return;
 
             // 2. Get Geometry (Baseline & Bounds)
-            var ascentLineRect = renderInfo.GetAscentLine().GetBoundingRectangle();
+            Rectangle ascentLineRect = renderInfo.GetAscentLine().GetBoundingRectangle();
 
-            var rect = new PdfRect(
+            PdfRect rect = new(
                 ascentLineRect.GetLeft(),
                 ascentLineRect.GetTop(),
                 ascentLineRect.GetRight(),
@@ -33,7 +33,7 @@ namespace PdfInspector.Core.Parsing
             );
 
             // Get Color (Fill color is usually the text color)
-            var fillColor = renderInfo.GetFillColor();
+            iText.Kernel.Colors.Color fillColor = renderInfo.GetFillColor();
 
             // 4. Add to results
             TextSpans.Add(new TextSpan(

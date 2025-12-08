@@ -47,7 +47,7 @@ namespace PdfInspector.Core.Extraction
 
         public PdfTemplate CaptureRange(PdfTemplate? existingTemplate, int fromPage, int toPage)
         {
-            var template = existingTemplate ?? new PdfTemplate();
+            PdfTemplate template = existingTemplate ?? new PdfTemplate();
             int start = Math.Max(1, fromPage);
             int end = Math.Min(_pdfDocument.GetNumberOfPages(), toPage);
 
@@ -61,7 +61,7 @@ namespace PdfInspector.Core.Extraction
             for (int i = start; i <= end; i++)
             {
                 // Ensure the page exists and has the Owner link set
-                var page = template.GetPage(i);
+                TemplatePage page = template.GetPage(i);
                 ProcessPage(page, i);
             }
 
@@ -70,13 +70,13 @@ namespace PdfInspector.Core.Extraction
 
         private void ProcessPage(TemplatePage page, int pageNumber)
         {
-            var pdfPage = _pdfDocument.GetPage(pageNumber);
-            var pageSize = pdfPage.GetPageSize();
+            PdfPage pdfPage = _pdfDocument.GetPage(pageNumber);
+            iText.Kernel.Geom.Rectangle pageSize = pdfPage.GetPageSize();
             page.Width = pageSize.GetWidth();
             page.Height = pageSize.GetHeight();
 
             // --- 1. Setup Listeners ---
-            var composite = new CompositeEventListener();
+            CompositeEventListener composite = new();
 
             TextCaptureListener? textListener = null;
             if (Options.ExtractTexts)
@@ -85,10 +85,11 @@ namespace PdfInspector.Core.Extraction
                 composite.AddListener(textListener);
             }
 
-            PathCaptureListener? pathListener = null;
+            //PathCaptureListener? pathListener = null;
+            PathCaptureListener1? pathListener = null;
             if (Options.ExtractPaths)
             {
-                pathListener = new PathCaptureListener(Options);
+                pathListener = new PathCaptureListener1(Options);
                 composite.AddListener(pathListener);
             }
 
@@ -106,7 +107,7 @@ namespace PdfInspector.Core.Extraction
             // --- 2. Execute Parsing (Single Pass) ---
             if (composite.GetSupportedEvents().Count > 0)
             {
-                var processor = new PdfCanvasProcessor(composite);
+                PdfCanvasProcessor processor = new(composite);
                 processor.ProcessPageContent(pdfPage);
             }
 
@@ -116,11 +117,11 @@ namespace PdfInspector.Core.Extraction
             if (textListener != null && textListener.TextSpans.Count > 0)
             {
                 // Get/Create the container section
-                var textSection = GetOrCreateSystemSection(page, "[System] Retrieved: TextBounds");
+                Element textSection = GetOrCreateSystemSection(page, "[System] Retrieved: TextBounds");
 
-                foreach (var span in textListener.TextSpans.OrderByDescending(s => s.Rect.Top).ThenBy(s => s.Rect.Left))
+                foreach (TextSpan? span in textListener.TextSpans.OrderByDescending(s => s.Rect.Top).ThenBy(s => s.Rect.Left))
                 {
-                    var element = new Element
+                    Element element = new()
                     {
                         Id = Guid.NewGuid().ToString("N"),
                         Name = span.Text,
@@ -139,18 +140,23 @@ namespace PdfInspector.Core.Extraction
             }
 
             // B. Paths -> Group into "[System] Retrieved: Shapes"
+
             if (pathListener != null && pathListener.Shapes.Count > 0)
             {
-                List<CapturedShape> processedShapes = [.. PathShapeAnalyzer.Analyze(pathListener.Shapes, Options).OrderByDescending(s => s.Rect.Top).ThenBy(s => s.Rect.Left)];
+                //                List<CapturedShape> processedShapes = [.. PathShapeAnalyzer.Analyze(pathListener.Shapes, Options).OrderByDescending(s => s.Rect.Top).ThenBy(s => s.Rect.Left)];
+                List<CapturedShape> processedShapes = [.. PathShapeAnalyzer1.Analyze(pathListener.Shapes, Options).OrderByDescending(s => s.Rect.Top).ThenBy(s => s.Rect.Left)];
 
 
                 if (processedShapes.Count > 0)
                 {
-                    var shapeSection = GetOrCreateSystemSection(page, "[System] Retrieved: Shapes");
+                    Element shapeSection = GetOrCreateSystemSection(page, "[System] Retrieved: Shapes");
+                    Element linesSection = GetOrCreateSystemSection(page, "[System] Retrieved: Lines");
+                    Element closedAreasSection = GetOrCreateSystemSection(page, "[System] Retrieved: Closed Areas");
 
-                    foreach (var shape in processedShapes)
+
+                    foreach (CapturedShape shape in processedShapes)
                     {
-                        var element = new Element
+                        Element element = new()
                         {
                             Id = Guid.NewGuid().ToString("N"),
                             Name = shape.Kind.ToString(),
@@ -159,6 +165,7 @@ namespace PdfInspector.Core.Extraction
                                 ShapeKind.LineH => ElementType.HorizontalLine,
                                 ShapeKind.LineV => ElementType.VerticalLine,
                                 ShapeKind.Rectangle => ElementType.Rectangle,
+                                ShapeKind.ClosedArea => ElementType.ClosedArea,
                                 _ => ElementType.Rectangle // Fallback default
                             },
                             Left = shape.Rect.Left,
@@ -166,12 +173,26 @@ namespace PdfInspector.Core.Extraction
                             Right = shape.Rect.Right,
                             Bottom = shape.Rect.Bottom
                         };
-
-                        AddElementToPage(page, element, shapeSection);
+                        if (shape.Kind == ShapeKind.LineH || shape.Kind == ShapeKind.LineV)
+                        {
+                            // Add to Lines section
+                            AddElementToPage(page, element, linesSection);
+                        }
+                        else if (shape.Kind == ShapeKind.Rectangle)
+                        {
+                            // Add to Shapes section
+                            AddElementToPage(page, element, shapeSection);
+                        }
+                        else if (shape.Kind == ShapeKind.ClosedArea)
+                        {
+                            // Add to Closed Areas section
+                            AddElementToPage(page, element, closedAreasSection);
+                        }
+                        //AddElementToPage(page, element, shapeSection);
                     }
                 }
             }
-
+            
             // C. Barcodes (Parallel) -> Add directly to Page.Barcodes
             if (imageListener != null && Options.DecodeBarcodes && imageListener.Images.Count > 0)
             {
@@ -183,10 +204,10 @@ namespace PdfInspector.Core.Extraction
         private static Element GetOrCreateSystemSection(TemplatePage page, string sectionName)
         {
             // Look in the page's root elements
-            var existing = page.Elements.FirstOrDefault(e => e.Name == sectionName && e.Type == ElementType.Section);
+            Element? existing = page.Elements.FirstOrDefault(e => e.Name == sectionName && e.Type == ElementType.Section);
             if (existing != null) return existing;
 
-            var section = new Element
+            Element section = new()
             {
                 Id = Guid.NewGuid().ToString("N"),
                 Name = sectionName,
@@ -232,7 +253,7 @@ namespace PdfInspector.Core.Extraction
                 {
                     using (bitmap)
                     {
-                        var found = DecodeBitmap(bitmap);
+                        List<DecodedBarcode> found = DecodeBitmap(bitmap);
                         if (found.Count > 0)
                         {
                             lock (page.Barcodes)
@@ -248,11 +269,11 @@ namespace PdfInspector.Core.Extraction
 
         private List<DecodedBarcode> DecodeBitmap(Bitmap bitmap)
         {
-            var list = new List<DecodedBarcode>();
+            List<DecodedBarcode> list = [];
             try
             {
                 SKBitmap skBitmap;
-                using (var ms = new MemoryStream())
+                using (MemoryStream ms = new())
                 {
                     bitmap.Save(ms, System.Drawing.Imaging.ImageFormat.Png);
                     ms.Position = 0;
@@ -262,17 +283,17 @@ namespace PdfInspector.Core.Extraction
                 if (skBitmap == null) return list;
 
                 using (skBitmap)
-                using (var img = skBitmap.Copy(SKColorType.Gray8))
+                using (SKBitmap img = skBitmap.Copy(SKColorType.Gray8))
                 {
                     if (img == null) return list;
 
-                    var iv = new ImageView(img.GetPixels(), img.Info.Width, img.Info.Height, ImageFormat.Lum);
-                    var results = _zxingReader.From(iv);
+                    ImageView iv = new(img.GetPixels(), img.Info.Width, img.Info.Height, ImageFormat.Lum);
+                    Barcode[] results = _zxingReader.From(iv);
 
-                    foreach (var res in results)
+                    foreach (Barcode res in results)
                     {
                         if (string.IsNullOrEmpty(res.Text)) continue;
-                        var decoded = BarcodeDecoder.ParseQrCodeData(res.Text);
+                        DecodedBarcode decoded = BarcodeDecoder.ParseQrCodeData(res.Text);
                         if (decoded != null) list.Add(decoded);
                     }
                 }
@@ -283,13 +304,13 @@ namespace PdfInspector.Core.Extraction
 
         private void ExtractAcroFormFields(PdfTemplate template)
         {
-            var form = PdfFormCreator.GetAcroForm(_pdfDocument, false);
+            PdfAcroForm form = PdfFormCreator.GetAcroForm(_pdfDocument, false);
             if (form != null && (form.GetXfaForm() == null))
             {
-                var fields = form.GetAllFormFields();
-                foreach (var kvp in fields)
+                IDictionary<string, PdfFormField> fields = form.GetAllFormFields();
+                foreach (KeyValuePair<string, PdfFormField> kvp in fields)
                 {
-                    var value = kvp.Value?.GetValueAsString() ?? "";
+                    string value = kvp.Value?.GetValueAsString() ?? "";
                     if (!template.AcroFormFields.ContainsKey(kvp.Key))
                     {
                         template.AcroFormFields[kvp.Key] = value;

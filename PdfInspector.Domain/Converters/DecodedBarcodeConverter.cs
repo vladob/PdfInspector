@@ -10,8 +10,8 @@ namespace PdfInspector.Domain.Converters
         public override DecodedBarcode? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
         {
             // 1. Parse the JSON object safely
-            using var doc = JsonDocument.ParseValue(ref reader);
-            var root = doc.RootElement;
+            using JsonDocument doc = JsonDocument.ParseValue(ref reader);
+            JsonElement root = doc.RootElement;
 
             // 2. Read the required properties
             // (Note: JSON property names are lowercase based on your serializer settings)
@@ -20,7 +20,7 @@ namespace PdfInspector.Domain.Converters
 
             // 3. Polymorphic Deserialization of 'decoded'
             object? decodedObject = null;
-            if (root.TryGetProperty("decoded", out var decodedElement) && decodedElement.ValueKind != JsonValueKind.Null)
+            if (root.TryGetProperty("decoded", out JsonElement decodedElement) && decodedElement.ValueKind != JsonValueKind.Null)
             {
                 // Based on the type string, deserialize to the specific Record
                 decodedObject = barcodeType switch

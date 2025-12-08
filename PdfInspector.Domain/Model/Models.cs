@@ -36,6 +36,7 @@ namespace PdfInspector.Domain.Model
         LineV,
         Rectangle,
         Polyline,
+        ClosedArea,
         Undefined
     }
 
@@ -44,7 +45,10 @@ namespace PdfInspector.Domain.Model
         List<PathSegment> Segments,
         PdfRect Rect,   // Bounding Box
         PathStyle Style // Colors, Thickness, Fill status
-    );
+    )
+    {
+        public bool Used { get; set; } = false;
+    }
 
     public class PdfRect(float left, float top, float right, float bottom)
     {

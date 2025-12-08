@@ -12,7 +12,8 @@ namespace PdfInspector.Core.Analysis
         /// </summary>
         public static List<CapturedShape> Analyze(List<CapturedShape> rawShapes, ExtractionOptions options)
         {
-            var result = new List<CapturedShape>();
+            List<CapturedShape> value = [];
+            List<CapturedShape> result = value;
             //ShapeKind kind = ShapeKind.Rectangle;
 
             // 1. Optimization: Remove Duplicates
@@ -21,7 +22,7 @@ namespace PdfInspector.Core.Analysis
                 rawShapes = [.. rawShapes.GroupBy(s => new { s.Rect.Left, s.Rect.Top, s.Rect.Width, s.Rect.Height, s.Kind }).Select(g => g.First())];
             }
 
-            foreach (var raw in rawShapes)
+            foreach (CapturedShape raw in rawShapes)
             {
                 // 2. Optimization: Convert Thin Rectangles to Lines
   /*

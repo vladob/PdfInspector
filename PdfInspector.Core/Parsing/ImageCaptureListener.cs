@@ -31,12 +31,12 @@ namespace PdfInspector.Core.Parsing
             CaptureImageFromObject(imageObject);
 
             // 2. Check for SMask (The "Hidden" QR Code)
-            var maskStream = imageObject.GetPdfObject().GetAsStream(PdfName.SMask);
+            PdfStream maskStream = imageObject.GetPdfObject().GetAsStream(PdfName.SMask);
             if (maskStream != null)
             {
                 try
                 {
-                    var maskImage = new PdfImageXObject(maskStream);
+                    PdfImageXObject maskImage = new(maskStream);
                     CaptureImageFromObject(maskImage);
                 }
                 catch
@@ -54,8 +54,8 @@ namespace PdfInspector.Core.Parsing
                 if (bytes == null) return;
 
                 // Create a Bitmap from bytes (and copy it to detach from the stream)
-                using var ms = new MemoryStream(bytes);
-                var bmp = new Bitmap(ms);
+                using MemoryStream ms = new(bytes);
+                Bitmap bmp = new(ms);
                 Images.Add(new Bitmap(bmp)); // Add a copy
             }
             catch (Exception ex)

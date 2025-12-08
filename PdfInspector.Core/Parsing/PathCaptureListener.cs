@@ -3,13 +3,14 @@ using iText.Kernel.Pdf.Canvas.Parser;
 using iText.Kernel.Pdf.Canvas.Parser.Data;
 using iText.Kernel.Pdf.Canvas.Parser.Listener;
 using PdfInspector.Domain.Model;
+using System.Drawing;
+using Point = iText.Kernel.Geom.Point;
 
 namespace PdfInspector.Core.Parsing
 {
     public class PathCaptureListener(ExtractionOptions options) : IEventListener
     {
         public List<CapturedShape> Shapes { get; } = [];
-
         public List<DebugPoints> DebugInfo { get; } = [];
 
         public ExtractionOptions Options { get; set; } = options;
@@ -37,15 +38,18 @@ namespace PdfInspector.Core.Parsing
 
             IList<Point>? debugLinearApproximation = null;
 
-
             List<PathSegment> segments = [];
 
             // Track bounds on the fly
             float minX = float.MaxValue, minY = float.MaxValue;
             float maxX = float.MinValue, maxY = float.MinValue;
 
+            PathStyle style = new(renderInfo.GetLineWidth(), "Black", "None");
+
             foreach (Subpath? subpath in pathData.GetSubpaths())
             {
+                List<PointF> allPoints = [];
+
                 debugSubPathHash = subpath.GetHashCode();
                 debugLinearApproximation = subpath.GetPiecewiseLinearApproximation();
 
@@ -77,13 +81,13 @@ namespace PdfInspector.Core.Parsing
                     // Convert iText points to our Domain PointF
 
 
-                    var pts = segment.GetBasePoints();
+                    IList<Point> pts = segment.GetBasePoints();
 
-                    var tp0 = TransformPoint(pts[0], ctm);
-                    var tp1 = TransformPoint(pts[1], ctm);
+                    Vector tp0 = TransformPoint(pts[0], ctm);
+                    Vector tp1 = TransformPoint(pts[1], ctm);
 
-                    var pp0 = TransformPoint2(pts[0], ctm);
-                    var pp1 = TransformPoint2(pts[1], ctm);
+                    PointF pp0 = TransformPoint2(pts[0], ctm);
+                    PointF pp1 = TransformPoint2(pts[1], ctm);
 
 
 
@@ -146,7 +150,7 @@ namespace PdfInspector.Core.Parsing
             PdfRect pdfRect = new(minX, maxY, maxX, minY);
 
             // Create a basic style (you can expand this later with color info)
-            PathStyle style = new(1.0f, "Black", "None");
+           // PathStyle style = new(1.0f, "Black", "None");
 
             // Decide shape kind
 
@@ -169,7 +173,7 @@ namespace PdfInspector.Core.Parsing
         private static System.Drawing.PointF TransformPoint2(iText.Kernel.Geom.Point p, iText.Kernel.Geom.Matrix ctm)
         {
             // Build a homogeneous vector and apply the current transformation matrix (CTM).
-            var v = new Vector((float)p.GetX(), (float)p.GetY(), 1).Cross(ctm);
+            Vector v = new Vector((float)p.GetX(), (float)p.GetY(), 1).Cross(ctm);
             return new System.Drawing.PointF(v.Get(0), v.Get(1));
         }
 

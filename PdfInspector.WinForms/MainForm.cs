@@ -333,7 +333,7 @@ namespace PdfInspector.WinForms
             if (props.SelectedObject is Element sel && sel.Type == ElementType.Section)
             {
                 // Use the Children list directly from the model
-                var kids = sel.Children.OrderByDescending(x => x.Top).ThenBy(x => x.Left);
+                IOrderedEnumerable<Element> kids = sel.Children.OrderByDescending(x => x.Top).ThenBy(x => x.Left);
 
                 foreach (Element k in kids)
                 {
@@ -344,10 +344,10 @@ namespace PdfInspector.WinForms
             else
             {
                 // 2. If no section selected, show "Orphans" (Top-level items that aren't Sections)
-                var page = template.GetPage(renderer.Page + 1);
+                TemplatePage page = template.GetPage(renderer.Page + 1);
 
                 // In the new Hierarchy, Orphans are simply root elements that are NOT sections
-                var orphans = page.Elements
+                IOrderedEnumerable<Element> orphans = page.Elements
                                   .Where(x => x.Type != ElementType.Section)
                                   .OrderByDescending(x => x.Top).ThenBy(x => x.Left);
 
@@ -389,7 +389,7 @@ namespace PdfInspector.WinForms
         {
             if (treeOutline == null || template == null) return;
 
-            var expanded = CaptureExpandedNodeKeys(treeOutline);
+            HashSet<string> expanded = CaptureExpandedNodeKeys(treeOutline);
             //var prevSelectedId = selectId ?? (treeOutline.SelectedNode?.Tag as Element)?.Id;
 
             treeOutline.BeginUpdate();
@@ -398,7 +398,7 @@ namespace PdfInspector.WinForms
             // 1. Document-Level Data
             if (template.AcroFormFields.Any())
             {
-                var acroNode = new TreeNode("AcroForm Fields")
+                TreeNode acroNode = new("AcroForm Fields")
                 {
                     Tag = new DictionaryPropertyGridAdapter(template.AcroFormFields),
                     ImageIndex = 2,
@@ -410,7 +410,7 @@ namespace PdfInspector.WinForms
             // 2. Page Loop (Populate all pages)
             foreach (TemplatePage page in template.Pages.Values)
             {
-                var pageNode = new TreeNode($"Page {page.Page}")
+                TreeNode pageNode = new($"Page {page.Page}")
                 {
                     Tag = page, // Optional: Tag with page object if needed
                     ImageIndex = 0,
@@ -420,15 +420,15 @@ namespace PdfInspector.WinForms
                 // A. Barcodes
                 if (page.Barcodes.Count != 0)
                 {
-                    var barcodesRoot = new TreeNode("Barcodes")
+                    TreeNode barcodesRoot = new("Barcodes")
                     {
                         ImageIndex = 3,
                         SelectedImageIndex = 3
                     };
 
-                    foreach (var b in page.Barcodes)
+                    foreach (DecodedBarcode b in page.Barcodes)
                     {
-                        var bNode = new TreeNode($"QR: {b.BarcodeType}") { Tag = b.Decoded };
+                        TreeNode bNode = new($"QR: {b.BarcodeType}") { Tag = b.Decoded };
                         barcodesRoot.Nodes.Add(bNode);
                     }
                     pageNode.Nodes.Add(barcodesRoot);
@@ -437,7 +437,7 @@ namespace PdfInspector.WinForms
                 // B. Elements (Recursive)
                 // We only iterate the top-level elements (e.g., System Sections)
                 // and let the helper function handle the children.
-                foreach (var element in page.Elements)
+                foreach (Element element in page.Elements)
                 {
                     AddElementNodeRecursively(pageNode.Nodes, element);
                 }
@@ -455,7 +455,7 @@ namespace PdfInspector.WinForms
         // --- The Recursive Helper ---
         private static void AddElementNodeRecursively(TreeNodeCollection parentCollection, Element element)
         {
-            var node = new TreeNode($"{element.Type}: {element.Name}")
+            TreeNode node = new($"{element.Type}: {element.Name}")
             {
                 Tag = element,
                 Name = NodeKeyFor(element) // For state restoration
@@ -464,7 +464,7 @@ namespace PdfInspector.WinForms
             // Recursively add children
             if (element.Children.Count > 0)
             {
-                foreach (var child in element.Children)
+                foreach (Element child in element.Children)
                 {
                     AddElementNodeRecursively(node.Nodes, child);
                 }
@@ -574,7 +574,7 @@ namespace PdfInspector.WinForms
                     // Update UI: remove node, clear props, and repaint overlay
 
                     // Find the list that contains this element
-                    var page = template.GetPage(renderer.Page + 1);
+                    TemplatePage page = template.GetPage(renderer.Page + 1);
 
                     if (string.IsNullOrEmpty(re.ParentId))
                     {
@@ -584,7 +584,7 @@ namespace PdfInspector.WinForms
                     else
                     {
                         // It's a child, find the parent
-                        var parent = GetAllElementsOnCurrentPage().FirstOrDefault(e => e.Id == re.ParentId);
+                        Element? parent = GetAllElementsOnCurrentPage().FirstOrDefault(e => e.Id == re.ParentId);
                         parent?.Children.Remove(re);
                     }
 
@@ -609,7 +609,7 @@ namespace PdfInspector.WinForms
                 if (sender == miPreloadTextsFromPdf)
                 {
                     // 1. Configure
-                    var options = new ExtractionOptions
+                    ExtractionOptions options = new()
                     {
                         ExtractTexts = true,
                         ExtractPaths = true,
@@ -618,7 +618,7 @@ namespace PdfInspector.WinForms
                     };
 
                     // 2. Execute
-                    using (var orchestrator = new ExtractionOrchestrator(currentPdfPath, options))
+                    using (ExtractionOrchestrator orchestrator = new(currentPdfPath, options))
                     {
                         orchestrator.CaptureAll(template);
                     }
@@ -699,12 +699,13 @@ namespace PdfInspector.WinForms
         // Helper in MainForm to replicate the old "Get All" behavior
         private List<Element> GetAllElementsOnCurrentPage()
         {
-            var page = template.GetPage(renderer.Page + 1);
-            var flatList = new List<Element>();
+            TemplatePage page = template.GetPage(renderer.Page + 1);
+            List<Element> elements = [];
+            List<Element> flatList = elements;
 
             void AddRecursively(IEnumerable<Element> input)
             {
-                foreach (var el in input)
+                foreach (Element el in input)
                 {
                     flatList.Add(el);
                     if (el.Children.Count > 0) AddRecursively(el.Children);
@@ -717,7 +718,7 @@ namespace PdfInspector.WinForms
 
         private Element? FindSection(string id)
         {
-            var page = template.GetPage(renderer.Page + 1);
+            TemplatePage page = template.GetPage(renderer.Page + 1);
             // Assuming Sections are always at the root level:
             return page.Elements.FirstOrDefault(e => e.Id == id && e.Type == ElementType.Section);
         }

@@ -43,7 +43,7 @@ namespace PdfInspector.Domain
         // ----- LOAD -----
         public static PdfTemplate FromPreferredJson(string json)
         {
-            var template = JsonSerializer.Deserialize(json, TemplateJsonContext.Default.PdfTemplate)
+            PdfTemplate template = JsonSerializer.Deserialize(json, TemplateJsonContext.Default.PdfTemplate)
                            ?? new PdfTemplate();
 
             RestoreOwnerLinks(template);
@@ -60,11 +60,11 @@ namespace PdfInspector.Domain
         private static void RestoreOwnerLinks(PdfTemplate template)
         {
             // FIX 3: Iterate over '.Values' because Pages is a Dictionary
-            foreach (var page in template.Pages.Values)
+            foreach (TemplatePage page in template.Pages.Values)
             {
                 page.OwnerTemplate = template;
 
-                foreach (var element in page.Elements)
+                foreach (Element element in page.Elements)
                 {
                     SetElementOwner(element, template, page.Page);
                 }
@@ -76,7 +76,7 @@ namespace PdfInspector.Domain
             element.OwnerTemplate = owner;
             element.PageNumber = pageNumber;
 
-            foreach (var child in element.Children)
+            foreach (Element child in element.Children)
             {
                 SetElementOwner(child, owner, pageNumber);
             }
