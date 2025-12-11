@@ -47,6 +47,8 @@ namespace PdfInspector.WinForms
             miCloseAreaDetector = new ToolStripMenuItem();
             toolStripSeparator4 = new ToolStripSeparator();
             miPreloadAll = new ToolStripMenuItem();
+            toolStripSeparator5 = new ToolStripSeparator();
+            miDecodeQRFromFile = new ToolStripMenuItem();
             Toolbar = new FlowLayoutPanel();
             lblMode = new Label();
             rbSections = new RadioButton();
@@ -72,8 +74,6 @@ namespace PdfInspector.WinForms
             treeOutline = new TreeView();
             tabChildren = new TabPage();
             lstChildren = new ListBox();
-            toolStripSeparator5 = new ToolStripSeparator();
-            miDecodeQRFromFile = new ToolStripMenuItem();
             Menu.SuspendLayout();
             Toolbar.SuspendLayout();
             ((System.ComponentModel.ISupportInitialize)numericZoomPct).BeginInit();
@@ -196,6 +196,16 @@ namespace PdfInspector.WinForms
             miPreloadAll.Size = new Size(215, 22);
             miPreloadAll.Text = "Preload all";
             miPreloadAll.Click += ToolsMenu_Click;
+            // 
+            // toolStripSeparator5
+            // 
+            toolStripSeparator5.Name = "toolStripSeparator5";
+            toolStripSeparator5.Size = new Size(212, 6);
+            // 
+            // miDecodeQRFromFile
+            // 
+            miDecodeQRFromFile.Name = "miDecodeQRFromFile";
+            miDecodeQRFromFile.Size = new Size(215, 22);
             // 
             // Toolbar
             // 
@@ -471,6 +481,7 @@ namespace PdfInspector.WinForms
             // 
             // treeOutline
             // 
+            treeOutline.CheckBoxes = true;
             treeOutline.Dock = DockStyle.Fill;
             treeOutline.FullRowSelect = true;
             treeOutline.HideSelection = false;
@@ -479,6 +490,7 @@ namespace PdfInspector.WinForms
             treeOutline.ShowNodeToolTips = true;
             treeOutline.Size = new Size(441, 172);
             treeOutline.TabIndex = 0;
+            treeOutline.AfterCheck += TreeOutline_AfterCheck;
             treeOutline.AfterSelect += AtAfterSelect;
             treeOutline.NodeMouseClick += OnNode_MouseClick;
             treeOutline.KeyDown += TreeOutline_KeyDown;

@@ -139,6 +139,9 @@ namespace PdfInspector.Domain.Model
         [JsonPropertyName("elements")]
         public List<Element> Children { get; set; } = [];
 
+        [Category("Appearance"), JsonPropertyName("visible")]
+        public bool Visible { get; set; } = true;
+
         [Category("Hierarchy"),DisplayName("Parent"), Description("Parent container for this element."), TypeConverter(typeof(ParentSelectorConverter)), JsonIgnore]
         public string Parent
         {

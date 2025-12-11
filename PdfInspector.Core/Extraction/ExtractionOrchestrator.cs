@@ -86,10 +86,10 @@ namespace PdfInspector.Core.Extraction
             }
 
             //PathCaptureListener? pathListener = null;
-            PathCaptureListener1? pathListener = null;
+            PathCaptureListener? pathListener = null;
             if (Options.ExtractPaths)
             {
-                pathListener = new PathCaptureListener1(Options);
+                pathListener = new PathCaptureListener(Options);
                 composite.AddListener(pathListener);
             }
 
@@ -113,46 +113,42 @@ namespace PdfInspector.Core.Extraction
 
             // --- 3. Post-Processing & Hierarchy Building ---
 
-            // A. Texts -> Group into "[System] Retrieved: TextBounds"
+            // A. Texts -> Add to Global "TextBounds" Section
             if (textListener != null && textListener.TextSpans.Count > 0)
             {
-                // Get/Create the container section
-                Element textSection = GetOrCreateSystemSection(page, "[System] Retrieved: TextBounds");
+                Element textSection = GetOrCreateGlobalSystemSection(page.OwnerTemplate, "[System] Retrieved: TextBounds");
 
                 foreach (TextSpan? span in textListener.TextSpans.OrderByDescending(s => s.Rect.Top).ThenBy(s => s.Rect.Left))
                 {
                     Element element = new()
                     {
                         Id = Guid.NewGuid().ToString("N"),
-                        Name = span.Text,
+                        Name = span.Text, // Shorten if needed
                         Type = ElementType.Value,
                         Left = span.Rect.Left,
                         Top = span.Rect.Top,
                         Right = span.Rect.Right,
                         Bottom = span.Rect.Bottom,
-                        Baseline = span.Baseline
-                        // PageNumber/Owner/ParentId handled by helper
+                        Baseline = span.Baseline,
+                        PageNumber = pageNumber // CRITICAL
                     };
 
-                    // Add hierarchically
-                    AddElementToPage(page, element, textSection);
+                    AddElementToGlobalSection(element, textSection);
                 }
             }
 
-            // B. Paths -> Group into "[System] Retrieved: Shapes"
-
+            // B. Paths -> Add to Global Shapes/Lines/ClosedAreas Sections
             if (pathListener != null && pathListener.Shapes.Count > 0)
             {
-                //                List<CapturedShape> processedShapes = [.. PathShapeAnalyzer.Analyze(pathListener.Shapes, Options).OrderByDescending(s => s.Rect.Top).ThenBy(s => s.Rect.Left)];
-                List<CapturedShape> processedShapes = [.. PathShapeAnalyzer1.Analyze(pathListener.Shapes, Options).OrderByDescending(s => s.Rect.Top).ThenBy(s => s.Rect.Left)];
-
+                // Note: PathShapeAnalyzer1 should return processed shapes
+                List<CapturedShape> processedShapes = [.. PathShapeAnalyzer.Analyze(pathListener.Shapes, Options)
+                                                          .OrderByDescending(s => s.Rect.Top).ThenBy(s => s.Rect.Left)];
 
                 if (processedShapes.Count > 0)
                 {
-                    Element shapeSection = GetOrCreateSystemSection(page, "[System] Retrieved: Shapes");
-                    Element linesSection = GetOrCreateSystemSection(page, "[System] Retrieved: Lines");
-                    Element closedAreasSection = GetOrCreateSystemSection(page, "[System] Retrieved: Closed Areas");
-
+                    Element shapeSection = GetOrCreateGlobalSystemSection(page.OwnerTemplate, "[System] Retrieved: Shapes");
+                    Element linesSection = GetOrCreateGlobalSystemSection(page.OwnerTemplate, "[System] Retrieved: Lines");
+                    Element closedAreasSection = GetOrCreateGlobalSystemSection(page.OwnerTemplate, "[System] Retrieved: Closed Areas");
 
                     foreach (CapturedShape shape in processedShapes)
                     {
@@ -166,38 +162,64 @@ namespace PdfInspector.Core.Extraction
                                 ShapeKind.LineV => ElementType.VerticalLine,
                                 ShapeKind.Rectangle => ElementType.Rectangle,
                                 ShapeKind.ClosedArea => ElementType.ClosedArea,
-                                _ => ElementType.Rectangle // Fallback default
+                                _ => ElementType.Rectangle
                             },
                             Left = shape.Rect.Left,
                             Top = shape.Rect.Top,
                             Right = shape.Rect.Right,
-                            Bottom = shape.Rect.Bottom
+                            Bottom = shape.Rect.Bottom,
+                            PageNumber = pageNumber // CRITICAL
                         };
+
+                        // Route to correct global section
                         if (shape.Kind == ShapeKind.LineH || shape.Kind == ShapeKind.LineV)
                         {
-                            // Add to Lines section
-                            AddElementToPage(page, element, linesSection);
-                        }
-                        else if (shape.Kind == ShapeKind.Rectangle)
-                        {
-                            // Add to Shapes section
-                            AddElementToPage(page, element, shapeSection);
+                            AddElementToGlobalSection(element, linesSection);
                         }
                         else if (shape.Kind == ShapeKind.ClosedArea)
                         {
-                            // Add to Closed Areas section
-                            AddElementToPage(page, element, closedAreasSection);
+                            AddElementToGlobalSection(element, closedAreasSection);
                         }
-                        //AddElementToPage(page, element, shapeSection);
+                        else
+                        {
+                            AddElementToGlobalSection(element, shapeSection);
+                        }
                     }
                 }
             }
-            
-            // C. Barcodes (Parallel) -> Add directly to Page.Barcodes
+
+            // C. Barcodes -> Remain on the Page object (Metadata)
             if (imageListener != null && Options.DecodeBarcodes && imageListener.Images.Count > 0)
             {
                 ProcessBarcodesParallel(page, imageListener.Images);
             }
+        }
+
+        private static Element GetOrCreateGlobalSystemSection(PdfTemplate template, string sectionName)
+        {
+            // Look in the new SystemElements list
+            Element? section = template.SystemElements.FirstOrDefault(e => e.Name == sectionName);
+
+            if (section == null)
+            {
+                section = new Element
+                {
+                    Id = Guid.NewGuid().ToString("N"),
+                    Name = sectionName,
+                    Type = ElementType.Section,
+                    IsSystemContainer = true,
+                    PageNumber = 0 // 0 = Global / All Pages
+                };
+                template.SystemElements.Add(section);
+            }
+            return section;
+        }
+
+        private static void AddElementToGlobalSection(Element child, Element globalSection)
+        {
+            child.OwnerTemplate = globalSection.OwnerTemplate;
+            child.ParentId = globalSection.Id;
+            globalSection.Children.Add(child);
         }
 
         // --- HELPER: Create/Find System Section ---

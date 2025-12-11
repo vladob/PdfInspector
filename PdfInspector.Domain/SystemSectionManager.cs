@@ -6,58 +6,49 @@ namespace PdfInspector.Domain
 {
     public static class SystemSectionManager
     {
-        private static string GetSystemName(RetrievalKind kind)
-            => $"[System] Retrieved: {kind}";
+        private static string GetSystemName(RetrievalKind kind) => $"[System] Retrieved: {kind}";
 
         /// <summary>
-        /// Get or create a system section on a specific page.
+        /// Get or create a GLOBAL system section (Layer) for the entire document.
         /// </summary>
-        public static Element GetOrCreate(PdfTemplate template, int pageNumber, RetrievalKind kind, SizeF pageSize)
+        public static Element GetOrCreate(PdfTemplate template, RetrievalKind kind)
         {
-            List<Element> items = template.ForPage(pageNumber); // <-- work with the page list
             string name = GetSystemName(kind);
 
-            Element? section = items
-                .OfType<Element>()
+            // 1. Look in the Global SystemElements list
+            Element? section = template.SystemElements
                 .FirstOrDefault(e => e.IsSystemContainer && e.Name == name);
 
             if (section is null)
             {
+                // Create the container. 
+                // Note: Dimensions (Left/Top/Right/Bottom) are less relevant for a global container 
+                // unless you want to use them for bounding box calculations later.
                 section = new Element
                 {
                     Name = name,
                     Type = ElementType.Section,
                     IsSystemContainer = true,
-                    Left = 0,
-                    Bottom = 0,
-                    Right = pageSize.Width,
-                    Top = pageSize.Height,
+                    // Global containers don't really have a "PageNumber"
+                    PageNumber = 0,
                     Props = new ElementProps()
                 };
-                items.Add(section); // <-- add to the page list
+
+                template.SystemElements.Add(section);
             }
-            Clear(template, pageNumber, kind);
+
+            // We do NOT clear automatically here anymore, because this method 
+            // might be called 10 times (once per page) during extraction.
+            // Clearing should be done explicitly at the start of extraction if needed.
+
             return section;
         }
 
-        /// <summary>
-        /// Remove all children previously placed under the given system section (on a specific page).
-        /// </summary>
-        public static void Clear(PdfTemplate template, int pageNumber, RetrievalKind kind)
+        public static void Clear(PdfTemplate template, RetrievalKind kind)
         {
-            List<Element> items = template.ForPage(pageNumber); // <-- page list
             string name = GetSystemName(kind);
-
-            Element? sys = items
-                .OfType<Element>()
-                .FirstOrDefault(e => e.IsSystemContainer && e.Name == name);
-
-            if (sys is null) return;
-
-            // Remove only children of this system section (keep the container itself)
-            items.RemoveAll(e => e is Element re &&
-                                 !re.IsSystemContainer &&
-                                 re.ParentId == sys.Id);
+            Element? sys = template.SystemElements.FirstOrDefault(e => e.Name == name);
+            sys?.Children.Clear();
         }
     }
 }

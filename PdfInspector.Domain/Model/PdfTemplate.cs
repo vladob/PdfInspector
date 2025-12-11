@@ -6,10 +6,14 @@ namespace PdfInspector.Domain.Model
     public class PdfTemplate
     {
         [JsonPropertyName("name")]
-        public string Name { get; set; }
+        public string Name { get; set; } = "Unnamed Template";
 
         [JsonPropertyName("type")]
         public TemplateType Type { get; set; }
+
+        // These hold "All Text", "All Lines", "All Rectangles" across the whole document.
+        [JsonPropertyName("systemElements")]
+        public List<Element> SystemElements { get; set; } = [];
 
         [JsonPropertyName("acroFormFields")]
         public IDictionary<string, string> AcroFormFields { get; set; } = new Dictionary<string, string>();
@@ -118,7 +122,8 @@ namespace PdfInspector.Domain.Model
         Column,
         MultilineColumn,
 
-        // Shapes
+        // Raw Data & Shapes
+        Text,
         VerticalLine,
         HorizontalLine,
         Rectangle,

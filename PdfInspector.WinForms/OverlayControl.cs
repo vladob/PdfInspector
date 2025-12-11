@@ -47,6 +47,8 @@ namespace PdfInspector.WinForms
         public event Action<Element?>? SelectionChanged;
         public event Action? TemplateChanged;
 
+        private HashSet<string> _hiddenIds = new();
+
         // Debug helper
 
         double lastZoom = -1;
@@ -88,10 +90,154 @@ namespace PdfInspector.WinForms
 
         // --- CORE LOGIC: What are we looking at? ---
 
+        private IEnumerable<Element> GetEntitiesForProcessingOld2()
+        {
+            if (_renderer.Document == null) return Enumerable.Empty<Element>();
+
+            int currentPage = _renderer.Page + 1;
+
+            // 1. User Defined Elements (Specific to this page)
+            // These are your manual "Invoice Header", "Footer" sections
+            TemplatePage pageData = _template.GetPage(currentPage);
+            var userDefined = pageData.Elements;
+
+            // 2. System Elements (Global Layers)
+            // We look into the global containers, and pick only the children 
+            // that belong to the current page.
+            var systemItems = _template.SystemElements
+                .SelectMany(container => container.Children)
+                .Where(child => child.PageNumber == currentPage);
+
+            // 3. Combine them
+            var allItems = userDefined.Concat(systemItems);
+
+            if (Mode == EditorMode.Sections)
+            {
+                // Show Containers (User Sections) AND the Raw System Items? 
+                // Or maybe just User Sections?
+                // Usually, when defining sections, you want to see the raw text to draw boxes around it.
+                return allItems;
+            }
+            else // Elements Mode
+            {
+                // If strict hierarchy is enabled:
+                if (string.IsNullOrEmpty(ActiveSectionId)) return Enumerable.Empty<Element>();
+
+                // Find the active section (could be user-defined OR a global system container)
+                Element? section = _template.FindById(ActiveSectionId);
+
+                // If it's a global system section, we only want children on THIS page
+                if (section != null && section.IsSystemContainer)
+                {
+                    return section.Children.Where(c => c.PageNumber == currentPage);
+                }
+
+                return section?.Children ?? Enumerable.Empty<Element>();
+            }
+        }
+
+        private IEnumerable<Element> GetEntitiesForProcessingOld3()
+        {
+            if (_renderer.Document == null) return Enumerable.Empty<Element>();
+            int currentPage = _renderer.Page + 1;
+
+            // 1. Collect User Sections (Page Level)
+            TemplatePage pageData = _template.GetPage(currentPage);
+            var userSections = pageData.Elements;
+
+            // 2. Collect System Items (Global Level, filtered by page)
+            var systemItems = _template.SystemElements
+                .SelectMany(c => c.Children)
+                .Where(c => c.PageNumber == currentPage);
+
+            // MODE: SECTIONS
+            if (Mode == EditorMode.Sections)
+            {
+                // Show everything: User Containers + Raw System Items
+                return userSections.Concat(systemItems);
+            }
+
+            // MODE: ELEMENTS (Drilling down)
+            else
+            {
+                // Case A: A specific section is Active (Drill-down)
+                if (!string.IsNullOrEmpty(ActiveSectionId))
+                {
+                    // Try finding in System (Global)
+                    var sysContainer = _template.SystemElements.FirstOrDefault(x => x.Id == ActiveSectionId);
+                    if (sysContainer != null)
+                    {
+                        // Return only children of this system layer on this page
+                        return sysContainer.Children.Where(c => c.PageNumber == currentPage);
+                    }
+
+                    // Try finding in User (Page)
+                    var userContainer = userSections.FirstOrDefault(x => x.Id == ActiveSectionId);
+                    if (userContainer != null)
+                    {
+                        return userContainer.Children;
+                    }
+                }
+
+                // Case B: No Active Section -> Show "Orphans" or Top-Level items so user can pick one.
+                // This prevents the "Blank Screen" issue. 
+                // We show the User Sections (so you can click them) + System Items (so you can group them).
+                return userSections.Concat(systemItems);
+            }
+        }
+
+        private IEnumerable<Element> GetEntitiesForProcessing()
+        {
+            if (_renderer.Document == null) return Enumerable.Empty<Element>();
+            int currentPage = _renderer.Page + 1;
+
+            // 1. Collect User Sections (Page Level)
+            TemplatePage pageData = _template.GetPage(currentPage);
+            var userSections = pageData.Elements;
+
+            // 2. Collect System Items (Global Level, filtered by page)
+            var systemItems = _template.SystemElements
+                .SelectMany(c => c.Children)
+                .Where(c => c.PageNumber == currentPage);
+
+            // 3. Combine
+            var allItems = userSections.Concat(systemItems);
+
+            // 4. FILTER BY VISIBILITY
+            // This is the new, cleaner logic
+            var visibleItems = allItems.Where(e => e.Visible);
+
+            // 5. Apply Mode Filters
+            if (Mode == EditorMode.Elements)
+            {
+                // In Elements mode, we usually focus on the Active Section.
+                if (!string.IsNullOrEmpty(ActiveSectionId))
+                {
+                    // Only show items that are children of the active section (AND are visible)
+                    // Note: We need to look up the parent in both User and System lists
+                    var parent = _template.FindById(ActiveSectionId);
+
+                    if (parent != null)
+                    {
+                        // Return children on this page that are visible
+                        return parent.Children
+                            .Where(c => c.PageNumber == currentPage && c.Visible);
+                    }
+                }
+
+                // If no active section, fall back to showing all visible items (Orphans + System)
+                // so the user isn't staring at a blank screen.
+                return visibleItems;
+            }
+
+            // In Sections mode, we show everything that is visible
+            return visibleItems;
+        }
+
         /// <summary>
         /// Returns the list of elements that should be interactive/visible based on current Mode and ActiveSection.
         /// </summary>
-        private IEnumerable<Element> GetEntitiesForProcessing()
+        private IEnumerable<Element> GetEntitiesForProcessingOld()
         {
             if (_renderer.Document == null) return [];
 
@@ -153,6 +299,11 @@ namespace PdfInspector.WinForms
             }
         }
 
+        public void SetHiddenElements(HashSet<string> hiddenIds)
+        {
+            _hiddenIds = hiddenIds;
+            Invalidate();
+        }
 
         // --- DRAWING ---
 
@@ -168,8 +319,10 @@ namespace PdfInspector.WinForms
             DrawContextLayer(g);
 
             // 2. Draw Active Items
-            IEnumerable<Element> DebugEntities = GetEntitiesForProcessingAllPages();
-            foreach (Element el in GetEntitiesForProcessingAllPages())
+//            IEnumerable<Element> DebugEntities = GetEntitiesForProcessing();
+
+
+            foreach (Element el in GetEntitiesForProcessing())
             {
                 bool isSelected = _selectionIds.Contains(el.Id);
                 Rectangle screenRect = PdfToScreen(el);
@@ -386,17 +539,58 @@ namespace PdfInspector.WinForms
             };
 
             // Add to Model
+            /*
+                        if (Mode == EditorMode.Sections)
+                        {
+                            _template.GetPage(pageNum).Elements.Add(newEl);
+                        }
+                        else
+                        {
+                            Element? section = _template.FindById(ActiveSectionId!);
+                            if (section != null)
+                            {
+                                newEl.ParentId = section.Id;
+                                section.Children.Add(newEl);
+                            }
+                        }
+            */
+
             if (Mode == EditorMode.Sections)
             {
+                // Add to User Page (Root)
                 _template.GetPage(pageNum).Elements.Add(newEl);
+                SelectElement(newEl);
             }
             else
             {
-                Element? section = _template.FindById(ActiveSectionId!);
-                if (section != null)
+                // Add to Active Section
+                if (string.IsNullOrEmpty(ActiveSectionId))
                 {
-                    newEl.ParentId = section.Id;
-                    section.Children.Add(newEl);
+                    // Fallback: Add to Page if no active section
+                    _template.GetPage(pageNum).Elements.Add(newEl);
+                }
+                else
+                {
+                    var sectionUnderMouse = _template.GetPage(pageNum).Elements
+                        .FirstOrDefault(s => s.Type == ElementType.Section && PdfToScreen(s).Contains(screenLoc));
+
+                    if (sectionUnderMouse != null)
+                    {
+                        ActiveSectionId = sectionUnderMouse.Id;
+                    }
+                    // Find parent
+                    var parent = _template.FindById(ActiveSectionId);
+                    // Note: You might want to block adding to System Layers here
+                    if (parent != null && !parent.IsSystemContainer)
+                    {
+                        newEl.ParentId = parent.Id;
+                        parent.Children.Add(newEl);
+                    }
+                    else
+                    {
+                        // If parent is System (read-only) or null, fallback to Page
+                        _template.GetPage(pageNum).Elements.Add(newEl);
+                    }
                 }
             }
 
@@ -705,7 +899,7 @@ namespace PdfInspector.WinForms
             base.OnKeyDown(e);
         }
 
-        public void SelectElement(Element? el)
+        public void SelectElementold(Element? el)
         {
             _selectionIds.Clear();
             if (el != null)
@@ -725,6 +919,37 @@ namespace PdfInspector.WinForms
                     // If selecting a section, maybe switch to Section mode?
                     Mode = EditorMode.Sections;
                 }
+            }
+
+            Invalidate();
+        }
+
+        public void SelectElement(Element? el)
+        {
+            _selectionIds.Clear();
+            if (el != null)
+            {
+                _selectionIds.Add(el.Id);
+
+                // LOGIC CHANGE: 
+                // If we select a Container (Section/Table), make IT the active section.
+                if (el.Type == ElementType.Section || el.Type == ElementType.Table)
+                {
+                    ActiveSectionId = el.Id;
+                    // Mode = EditorMode.Elements; // Auto-switch to elements to edit inside
+                }
+                // If we select a Child, make its PARENT the active section.
+                else if (!string.IsNullOrEmpty(el.ParentId))
+                {
+                    ActiveSectionId = el.ParentId;
+                    //Mode = EditorMode.Elements;
+                }
+            }
+            else
+            {
+                // Deselect -> Reset Active Section? 
+                // Optional: Keep active section to allow drawing multiple items in it.
+                // ActiveSectionId = null; 
             }
 
             Invalidate();

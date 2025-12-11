@@ -260,12 +260,12 @@ namespace PdfInspector.WinForms
         private void OnNumericZoomPct_ValueChanged(object sender, EventArgs e)
         {
             UpdateZoomUi();
-/*
-            renderer.Zoom = (double)numericZoomPct.Value / 100.0;
-            //renderer.Invalidate();
-            overlay.Bounds = renderer.DisplayRectangle;
-            overlay.Invalidate();
-*/
+            /*
+                        renderer.Zoom = (double)numericZoomPct.Value / 100.0;
+                        //renderer.Invalidate();
+                        overlay.Bounds = renderer.DisplayRectangle;
+                        overlay.Invalidate();
+            */
         }
 
         private void CloseApp(object sender, EventArgs e)
@@ -433,7 +433,7 @@ namespace PdfInspector.WinForms
             overlay.Invalidate();
         }
 
-        private void RebuildOutlineTree(string? selectId = null, bool ensureVisible = false)
+        private void RebuildOutlineTreeOld(string? selectId = null, bool ensureVisible = false)
         {
             if (treeOutline == null || template == null) return;
 
@@ -496,6 +496,222 @@ namespace PdfInspector.WinForms
             // Restore state logic...
             RestoreExpandedNodeKeys(treeOutline, expanded);
             // (Rest of your selection restoration logic)
+
+            treeOutline.EndUpdate();
+        }
+
+        private void RebuildOutlineTreeOld2(string? selectId = null, bool ensureVisible = false)
+        {
+            if (treeOutline == null || template == null) return;
+            treeOutline.BeginUpdate();
+            treeOutline.Nodes.Clear();
+
+            // --- 1. GLOBAL LAYERS (System Sections) ---
+            if (template.SystemElements.Count > 0)
+            {
+                TreeNode layersRoot = new TreeNode("Raw Data Layers") { ImageIndex = 2, SelectedImageIndex = 2 };
+
+                foreach (var sysElem in template.SystemElements)
+                {
+                    // For the tree, we might just add the container node.
+                    // Expanding it could show thousands of items, so maybe we don't add children recursively 
+                    // OR we group them by page inside the tree node? 
+                    // For performance, let's just show the container for now.
+                    TreeNode node = new TreeNode($"{sysElem.Name} ({sysElem.Children.Count} items)")
+                    {
+                        Tag = sysElem,
+                        ImageIndex = 4, // distinct icon?
+                        SelectedImageIndex = 4
+                    };
+                    layersRoot.Nodes.Add(node);
+                }
+                treeOutline.Nodes.Add(layersRoot);
+            }
+
+            // --- 2. LOGICAL STRUCTURE (Pages & User Sections) ---
+            foreach (TemplatePage page in template.Pages.Values)
+            {
+                // Only show page if it has USER elements or Barcodes
+                // (Since raw text is now global, pages might be empty initially)
+                if (page.Elements.Count == 0 && page.Barcodes.Count == 0) continue;
+
+                TreeNode pageNode = new TreeNode($"Page {page.Page}")
+                {
+                    Tag = page,
+                    ImageIndex = 0,
+                    SelectedImageIndex = 0
+                };
+
+                // Add User Sections (Manual groupings)
+                foreach (Element element in page.Elements)
+                {
+                    AddElementNodeRecursively(pageNode.Nodes, element);
+                }
+
+                treeOutline.Nodes.Add(pageNode);
+            }
+
+            treeOutline.EndUpdate();
+        }
+
+        private void RebuildOutlineTreeOld3(string? selectId = null, bool ensureVisible = false)
+        {
+            if (treeOutline == null || template == null) return;
+            treeOutline.BeginUpdate();
+            treeOutline.Nodes.Clear();
+
+            int currentPage = renderer.Page + 1; // 1-based index
+
+            // --- 1. GLOBAL LAYERS (System Sections) ---
+            if (template.SystemElements.Count > 0)
+            {
+                TreeNode layersRoot = new TreeNode("Raw Data Layers") { ImageIndex = 2, SelectedImageIndex = 2 };
+
+                foreach (var sysElem in template.SystemElements)
+                {
+                    // Filter children to show ONLY those on the current page
+                    var pageChildren = sysElem.Children
+                        .Where(c => c.PageNumber == currentPage)
+                        .OrderBy(c => c.Top).ThenBy(c => c.Left) // Spatial sort helps usability
+                        .ToList();
+
+                    if (pageChildren.Count == 0) continue; // Skip empty layers for this page
+
+                    TreeNode node = new TreeNode($"{sysElem.Name} ({pageChildren.Count} items)")
+                    {
+                        Tag = sysElem,
+                        ImageIndex = 4,
+                        SelectedImageIndex = 4,
+                        Name = NodeKeyFor(sysElem) // Important for state restoration
+                    };
+
+                    // Add the children to the tree
+                    foreach (var child in pageChildren)
+                    {
+                        AddElementNodeRecursively(node.Nodes, child);
+                    }
+
+                    layersRoot.Nodes.Add(node);
+                }
+                treeOutline.Nodes.Add(layersRoot);
+                layersRoot.Expand(); // Optional: Auto-expand layers
+            }
+
+            // --- 2. LOGICAL STRUCTURE (User Sections on this Page) ---
+            // ... (This part of your code remains the same) ...
+            foreach (TemplatePage page in template.Pages.Values)
+            {
+                if (page.Page != currentPage) continue; // Only show current page in tree? Or keep all?
+                                                        // Usually, focusing on current page is cleaner.
+
+                TreeNode pageNode = new TreeNode($"User Defined (Page {page.Page})")
+                {
+                    Tag = page,
+                    ImageIndex = 0,
+                    SelectedImageIndex = 0
+                };
+
+                foreach (Element element in page.Elements)
+                {
+                    AddElementNodeRecursively(pageNode.Nodes, element);
+                }
+
+                treeOutline.Nodes.Add(pageNode);
+                pageNode.Expand();
+            }
+
+            // ... (Restore expansion state logic) ...
+            treeOutline.EndUpdate();
+        }
+
+        private void RebuildOutlineTree(string? selectId = null, bool ensureVisible = false)
+        {
+            if (treeOutline == null || template == null) return;
+            treeOutline.BeginUpdate();
+            treeOutline.Nodes.Clear();
+
+            // 1. GLOBAL RAW LAYERS (System Elements)
+            if (template.SystemElements.Count > 0)
+            {
+                TreeNode layersRoot = new TreeNode("Raw Data Layers") { ImageIndex = 2, SelectedImageIndex = 2, Checked = true };
+
+                foreach (var sysElem in template.SystemElements)
+                {
+                    // Create the Layer Node (e.g. "TextBounds")
+                    TreeNode layerNode = new TreeNode($"{sysElem.Name} ({sysElem.Children.Count})")
+                    {
+                        Tag = sysElem,
+                        ImageIndex = 4,
+                        SelectedImageIndex = 4,
+                        Checked = true // Default visible
+                    };
+
+                    // Group children by Page Number
+                    var childrenByPage = sysElem.Children
+                        .GroupBy(c => c.PageNumber)
+                        .OrderBy(g => g.Key);
+
+                    foreach (var pageGroup in childrenByPage)
+                    {
+                        // Create a "Page X" group node
+                        TreeNode pageGroupNode = new TreeNode($"Page {pageGroup.Key}")
+                        {
+                            ImageIndex = 0,
+                            SelectedImageIndex = 0,
+                            Checked = true
+                        };
+
+                        // Sort Spatially: Top-to-Bottom, Left-to-Right
+                        var sortedChildren = pageGroup
+                            .OrderByDescending(c => c.Top) // PDF coords: Higher Y is Top
+                            .ThenBy(c => c.Left);
+
+                        foreach (var child in sortedChildren)
+                        {
+                            // Use "Text" prefix for raw text, "Value" for semantic
+                            string prefix = child.Type == ElementType.Text ? "Text" : child.Type.ToString();
+
+                            TreeNode childNode = new TreeNode($"{prefix}: {child.Name}")
+                            {
+                                Tag = child,
+                                Name = child.Id, // For restoring selection
+                                Checked = child.Visible // Default visible (or bind to a child.Visible property)
+                            };
+                            pageGroupNode.Nodes.Add(childNode);
+                        }
+                        layerNode.Nodes.Add(pageGroupNode);
+                    }
+                    layersRoot.Nodes.Add(layerNode);
+                }
+                treeOutline.Nodes.Add(layersRoot);
+                // layersRoot.Expand(); // Optional
+            }
+
+            // 2. USER DEFINED STRUCTURE (All Pages)
+            TreeNode userRoot = new TreeNode("User Structure") { ImageIndex = 0, SelectedImageIndex = 0, Checked = true };
+
+            foreach (var page in template.Pages.Values.OrderBy(p => p.Page))
+            {
+                if (page.Elements.Count == 0 && page.Barcodes.Count == 0) continue;
+
+                TreeNode pageNode = new TreeNode($"Page {page.Page}")
+                {
+                    Tag = page,
+                    Checked = true
+                };
+
+                foreach (Element element in page.Elements)
+                {
+                    AddElementNodeRecursively(pageNode.Nodes, element);
+                }
+                userRoot.Nodes.Add(pageNode);
+            }
+
+            if (userRoot.Nodes.Count > 0)
+            {
+                treeOutline.Nodes.Add(userRoot);
+                userRoot.Expand();
+            }
 
             treeOutline.EndUpdate();
         }
@@ -574,7 +790,7 @@ namespace PdfInspector.WinForms
             if (i >= 0)
             {
                 lastselectedChiledrenIndex = i;
-                lstChildren.SelectedIndex = i; 
+                lstChildren.SelectedIndex = i;
             }
             return true;
         }
@@ -603,7 +819,7 @@ namespace PdfInspector.WinForms
             }
         }
 
-        private void TreeOutline_KeyDown(object? sender, KeyEventArgs e)
+        private void TreeOutline_KeyDownOld(object? sender, KeyEventArgs e)
         {
             if (e.KeyCode == Keys.Delete)
             {
@@ -646,6 +862,54 @@ namespace PdfInspector.WinForms
             }
         }
 
+        private void TreeOutline_KeyDown(object? sender, KeyEventArgs e)
+        {
+            if (e.KeyCode == Keys.Delete)
+            {
+                TreeNode node = treeOutline.SelectedNode;
+                if (node?.Tag is Element re)
+                {
+                    // 1. Try to find the Parent Container (System or User)
+                    Element? parent = null;
+
+                    if (!string.IsNullOrEmpty(re.ParentId))
+                    {
+                        // Look in System Elements first
+                        parent = template.SystemElements.FirstOrDefault(x => x.Id == re.ParentId);
+
+                        // Then look in Page Elements (User defined)
+                        if (parent == null)
+                        {
+                            // We need to look across all pages or just current? 
+                            // Safe to look at current page first.
+                            var page = template.GetPage(renderer.Page + 1);
+                            parent = page.Elements.FirstOrDefault(x => x.Id == re.ParentId);
+                        }
+                    }
+
+                    // 2. Remove from Parent
+                    if (parent != null)
+                    {
+                        parent.Children.Remove(re);
+                    }
+                    else
+                    {
+                        // It's a Root Element (User Section on a Page)
+                        var page = template.GetPage(re.PageNumber);
+                        page.Elements.Remove(re);
+                    }
+
+                    // 3. UI Updates
+                    node.Remove();
+                    props.SelectedObject = null;
+                    overlay.Invalidate();
+
+                    e.Handled = true;
+                    e.SuppressKeyPress = true;
+                }
+            }
+        }
+
         private void ToolsMenu_Click(object sender, EventArgs e)
         {
             string message = string.Empty;
@@ -678,61 +942,61 @@ namespace PdfInspector.WinForms
                     MessageBox.Show("Extraction Complete!");
                 }
                 else
-/*
-                if (sender == miPreloadAll)
-                {
-                    Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
-                    int textsCount = 0;
-                    int shapesCount = 0;
-                    int barcodesCount = 0;
-                    int consolidatedLinesCount = 0;
-                    int rectanglesFound = 0;
+                    /*
+                                    if (sender == miPreloadAll)
+                                    {
+                                        Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
+                                        int textsCount = 0;
+                                        int shapesCount = 0;
+                                        int barcodesCount = 0;
+                                        int consolidatedLinesCount = 0;
+                                        int rectanglesFound = 0;
 
-                    using (IText7Extractor text7Extractor = new(currentPdfPath))
-                    {
-                        System.Xml.Linq.XDocument? isdoc = text7Extractor.GetEmbeddedIsdoc();
-                        template.AcroFormFields = text7Extractor.GetAcroFormFields();
-                        for (int page = 1; page <= text7Extractor.pdf.GetNumberOfPages(); page++)
-                        {
-                            IReadOnlyList<TextSpan> spans = text7Extractor.CaptureTextSpans(page);
-                            //Debug.WriteLine($"CaptureTextSpans page {page}: {watch.ElapsedMilliseconds} ms");
+                                        using (IText7Extractor text7Extractor = new(currentPdfPath))
+                                        {
+                                            System.Xml.Linq.XDocument? isdoc = text7Extractor.GetEmbeddedIsdoc();
+                                            template.AcroFormFields = text7Extractor.GetAcroFormFields();
+                                            for (int page = 1; page <= text7Extractor.pdf.GetNumberOfPages(); page++)
+                                            {
+                                                IReadOnlyList<TextSpan> spans = text7Extractor.CaptureTextSpans(page);
+                                                //Debug.WriteLine($"CaptureTextSpans page {page}: {watch.ElapsedMilliseconds} ms");
 
-                            finder.GetTexts((List<TextSpan>)spans, page);
-                            //Debug.WriteLine($"GetTexts page {page}: {watch.ElapsedMilliseconds} ms");
-                            textsCount += spans.Count;
+                                                finder.GetTexts((List<TextSpan>)spans, page);
+                                                //Debug.WriteLine($"GetTexts page {page}: {watch.ElapsedMilliseconds} ms");
+                                                textsCount += spans.Count;
 
-                            //List<CapturedShape> shapes = VectorExtractor.CaptureShapes(currentPdfPath, page);
-                            //Debug.WriteLine($"CaptureShapes page {page}: {watch.ElapsedMilliseconds} ms");
+                                                //List<CapturedShape> shapes = VectorExtractor.CaptureShapes(currentPdfPath, page);
+                                                //Debug.WriteLine($"CaptureShapes page {page}: {watch.ElapsedMilliseconds} ms");
 
-                            //finder.GetShapes(shapes, page);
-                            //Debug.WriteLine($"GetShapes page {page}: {watch.ElapsedMilliseconds} ms");
-                            //shapesCount += shapes.Count;
+                                                //finder.GetShapes(shapes, page);
+                                                //Debug.WriteLine($"GetShapes page {page}: {watch.ElapsedMilliseconds} ms");
+                                                //shapesCount += shapes.Count;
 
-                            text7Extractor.ExtractAllBarcodesFromPage(template, page);
-                            //Debug.WriteLine($"ExtractAllBarcodesFromPage page {page}: {watch.ElapsedMilliseconds} ms");
-                            barcodesCount += template.GetPage(page).Barcodes.Count;
+                                                text7Extractor.ExtractAllBarcodesFromPage(template, page);
+                                                //Debug.WriteLine($"ExtractAllBarcodesFromPage page {page}: {watch.ElapsedMilliseconds} ms");
+                                                barcodesCount += template.GetPage(page).Barcodes.Count;
 
-                            consolidatedLinesCount += finder.ConsolidateLines(page);
-                            //Debug.WriteLine($"ConsolidateLines page {page}: {watch.ElapsedMilliseconds} ms");
+                                                consolidatedLinesCount += finder.ConsolidateLines(page);
+                                                //Debug.WriteLine($"ConsolidateLines page {page}: {watch.ElapsedMilliseconds} ms");
 
-                            rectanglesFound += finder.FindRectangles(page);
-                            //Debug.WriteLine($"FindRectangles page {page}: {watch.ElapsedMilliseconds} ms");
+                                                rectanglesFound += finder.FindRectangles(page);
+                                                //Debug.WriteLine($"FindRectangles page {page}: {watch.ElapsedMilliseconds} ms");
 
-                        }
-                    }
+                                            }
+                                        }
 
-                    watch.Stop();
-                    //Debug.WriteLine($"Finished: {watch.ElapsedMilliseconds} ms");
-                    long elapsedMs = watch.ElapsedMilliseconds;
-                    message += $"Texts found: {textsCount}" + System.Environment.NewLine;
-                    message += $"Shapes found: {shapesCount}" + System.Environment.NewLine;
-                    message += $"Barcodes found: {barcodesCount}" + System.Environment.NewLine;
-                    message += $"Consolidated lines created: {consolidatedLinesCount}" + System.Environment.NewLine;
-                    message += $"Closed areas found: {rectanglesFound}" + System.Environment.NewLine ;
-                    message += $"Execution time {elapsedMs} ms";
-                }
-*/
-                RebuildOutlineTree(null, true);
+                                        watch.Stop();
+                                        //Debug.WriteLine($"Finished: {watch.ElapsedMilliseconds} ms");
+                                        long elapsedMs = watch.ElapsedMilliseconds;
+                                        message += $"Texts found: {textsCount}" + System.Environment.NewLine;
+                                        message += $"Shapes found: {shapesCount}" + System.Environment.NewLine;
+                                        message += $"Barcodes found: {barcodesCount}" + System.Environment.NewLine;
+                                        message += $"Consolidated lines created: {consolidatedLinesCount}" + System.Environment.NewLine;
+                                        message += $"Closed areas found: {rectanglesFound}" + System.Environment.NewLine ;
+                                        message += $"Execution time {elapsedMs} ms";
+                                    }
+                    */
+                    RebuildOutlineTree(null, true);
                 overlay.Invalidate();
             }
             else
@@ -769,6 +1033,87 @@ namespace PdfInspector.WinForms
             TemplatePage page = template.GetPage(renderer.Page + 1);
             // Assuming Sections are always at the root level:
             return page.Elements.FirstOrDefault(e => e.Id == id && e.Type == ElementType.Section);
+        }
+
+        // Event Handler
+        private void TreeOutline_AfterCheck(object? sender, TreeViewEventArgs e)
+        {
+            // Prevent recursive loop during updates
+            treeOutline.AfterCheck -= TreeOutline_AfterCheck;
+
+            try
+            {
+                if (e.Node != null)
+                {
+                    bool newState = e.Node.Checked;
+
+                    // 1. Update the bound Element
+                    if (e.Node.Tag is Element el)
+                    {
+                        el.Visible = newState;
+                    }
+
+                    // 2. Handle System Layers / Container Nodes
+                    // If the user unchecks a Container (e.g., "[System] TextBounds"), 
+                    // we should uncheck (hide) all its children too.
+                    if (e.Node.Nodes.Count > 0)
+                    {
+                        PropagateCheckState(e.Node, newState);
+                    }
+                }
+            }
+            finally
+            {
+                treeOutline.AfterCheck += TreeOutline_AfterCheck;
+            }
+
+            // 3. Refresh Overlay
+            overlay.Invalidate();
+        }
+
+        private void PropagateCheckState(TreeNode parent, bool checkState)
+        {
+            foreach (TreeNode child in parent.Nodes)
+            {
+                child.Checked = checkState;
+
+                if (child.Tag is Element childEl)
+                {
+                    childEl.Visible = checkState;
+                }
+
+                // Recurse (e.g., Layer -> Page -> Item)
+                if (child.Nodes.Count > 0)
+                {
+                    PropagateCheckState(child, checkState);
+                }
+            }
+        }
+
+        private void SetChildrenChecked(TreeNode node, bool isChecked)
+        {
+            foreach (TreeNode child in node.Nodes)
+            {
+                child.Checked = isChecked;
+                SetChildrenChecked(child, isChecked);
+            }
+        }
+
+        private void CollectHiddenIds(TreeNodeCollection nodes, HashSet<string> hiddenIds)
+        {
+            foreach (TreeNode node in nodes)
+            {
+                // If unchecked and it represents an element, add ID
+                if (!node.Checked && node.Tag is Element el)
+                {
+                    hiddenIds.Add(el.Id);
+                }
+                // If it's a System Section container and unchecked, we might want to hide all its children 
+                // (This is handled implicitly if children are unchecked via SetChildrenChecked, 
+                // but explicit handling is safer if we lazy-load).
+
+                CollectHiddenIds(node.Nodes, hiddenIds);
+            }
         }
     }
 }

@@ -11,14 +11,7 @@ namespace PdfInspector.Domain.Analysis
         public float minLineLength = 5.0f;
 
         public PdfTemplate template = template;
-
         public int PageNumber { get; set; } = pageNumber;
-
-        public string GetTexts(List<TextSpan> spans, int pageNumber)
-        {
-            this.PageNumber = pageNumber;
-            return GetTexts(spans);
-        }
 
         public string GetShapes(List<CapturedShape> shapes, int pageNumber)
         {
@@ -40,16 +33,13 @@ namespace PdfInspector.Domain.Analysis
 
         public string GetTexts(List<TextSpan> spans)
         {
-            List<Element> pageItems = template.ForPage(PageNumber);
+            // CHANGE: Get Global System Section for Text
+            Element sysText = SystemSectionManager.GetOrCreate(template, RetrievalKind.TextBounds);
 
-            // Create/reuse the system sections
-            Element sysText = SystemSectionManager.GetOrCreate(template, PageNumber, RetrievalKind.TextBounds, template.GetPage(PageNumber).Size);
-
-            // Add entities under the appropriate section
+            int addedCount = 0;
             foreach (TextSpan t in spans)
             {
-                // tiny filter to skip noise
-                if (t.Rect.Width < 2 || t.Rect.Height < 2) continue; // tweak thresholds as you like
+                if (t.Rect.Width < 2 || t.Rect.Height < 2) continue;
 
                 Element r = new()
                 {
@@ -57,202 +47,175 @@ namespace PdfInspector.Domain.Analysis
                     Right = t.Rect.Right,
                     Top = t.Rect.Top,
                     Bottom = t.Rect.Bottom,
-                    // Use a short display name; you can keep full text in Props later if needed
                     Name = MakeShortName(t.Text),
-                    Type = ElementType.Value,           // or Placeholder – your choice
-                    ParentId = sysText.Id,                 // you can auto-assign later
+                    Type = ElementType.Text,
+                    ParentId = sysText.Id,
                     Props = new ElementProps(),
-                    PageNumber = PageNumber
+                    PageNumber = PageNumber // CRITICAL: Store which page this text belongs to
                 };
 
-                RoundToInt(r);               // optional: snap to “grid” as you prefer
-                //EnsureUniqueNameScoped(pageItems, r);
-                pageItems.Add(r);
+                RoundToInt(r);
+
+                // CHANGE: Add to Global Section
+                sysText.Children.Add(r);
+                addedCount++;
             }
-            //return pageItems;
-            string result = $"Found {spans.Count} new texts.";
-            return result;
+            return $"Found {addedCount} new texts.";
         }
 
         public string GetShapes(List<CapturedShape> shapes)
         {
-            List<Element> pageItems = template.ForPage(PageNumber);
+            // CHANGE: Get Global System Sections for Shapes
+            Element sysH = SystemSectionManager.GetOrCreate(template, RetrievalKind.LineH);
+            Element sysV = SystemSectionManager.GetOrCreate(template, RetrievalKind.LineV);
+            Element sysR = SystemSectionManager.GetOrCreate(template, RetrievalKind.Rectangle);
 
-            int LineHcount = shapes.Count(s => s.Kind == ShapeKind.LineH);
-            int LineVcount = shapes.Count(s => s.Kind == ShapeKind.LineV);
-            int RectCount = shapes.Count(s => s.Kind == ShapeKind.Rectangle);
-            string sectionId = string.Empty;
-            string shapeName = string.Empty;
-            RetrievalKind retrievalKind = RetrievalKind.None;
-            ElementType rectType = ElementType.Rectangle;
+            // Counters for naming (approximate based on current global count)
+            int LineHcount = sysH.Children.Count + 1;
+            int LineVcount = sysV.Children.Count + 1;
+            int RectCount = sysR.Children.Count + 1;
 
-            // Create/reuse the three system sections
-            Element sysH = SystemSectionManager.GetOrCreate(template, PageNumber, RetrievalKind.LineH, template.GetPage(PageNumber).Size);
-            Element sysV = SystemSectionManager.GetOrCreate(template, PageNumber, RetrievalKind.LineV, template.GetPage(PageNumber).Size);
-            Element sysR = SystemSectionManager.GetOrCreate(template, PageNumber, RetrievalKind.Rectangle, template.GetPage(PageNumber).Size);
-
-            // Add entities under the appropriate section
+            int addedCount = 0;
             foreach (CapturedShape sh in shapes)
             {
+                Element? targetSection = null;
+                string shapeName = "";
+                RetrievalKind retrievalKind = RetrievalKind.None;
+                ElementType elementType = ElementType.Rectangle;
+
                 switch (sh.Kind)
                 {
                     case ShapeKind.LineH:
-                        sectionId = sysH.Id;
-                        shapeName = "HLine"+ LineHcount.ToString("000");
+                        targetSection = sysH;
+                        shapeName = "HLine" + LineHcount++.ToString("000");
                         retrievalKind = RetrievalKind.LineH;
-                        rectType = ElementType.HorizontalLine;
-                        LineHcount++;
+                        elementType = ElementType.HorizontalLine;
                         break;
                     case ShapeKind.LineV:
-                        sectionId = sysV.Id;
-                        shapeName = "VLine"+ LineVcount.ToString("000");
+                        targetSection = sysV;
+                        shapeName = "VLine" + LineVcount++.ToString("000");
                         retrievalKind = RetrievalKind.LineV;
-                        rectType = ElementType.VerticalLine;
-                        LineVcount++;
+                        elementType = ElementType.VerticalLine;
                         break;
                     case ShapeKind.Rectangle:
-                        sectionId = sysR.Id;
-                        shapeName = "Rectangle"+ RectCount.ToString("000");
+                        targetSection = sysR;
+                        shapeName = "Rectangle" + RectCount++.ToString("000");
                         retrievalKind = RetrievalKind.Rectangle;
-                        rectType = ElementType.Rectangle;
-                        RectCount++;
+                        elementType = ElementType.Rectangle;
                         break;
                     default:
                         continue;
                 }
+
                 Element item = new()
                 {
-                    Left = sh.Rect.Left,  
+                    Left = sh.Rect.Left,
                     Right = sh.Rect.Right,
                     Bottom = sh.Rect.Top,
                     Top = sh.Rect.Bottom,
-                    Type = rectType,
+                    Type = elementType,
                     Name = shapeName,
-                    ParentId = sectionId,
+                    ParentId = targetSection.Id,
                     Retrieval = retrievalKind,
                     Props = new ElementProps(),
-                    PageNumber = PageNumber
+                    PageNumber = PageNumber // CRITICAL
                 };
 
                 RoundToInt(item);
-                pageItems.Add(item);
+
+                // CHANGE: Add to Global Section
+                targetSection.Children.Add(item);
+                addedCount++;
             }
-            string result = $"Found {shapes.Count} new shapes.";
-            return result;
+            return $"Found {addedCount} new shapes.";
         }
 
         public int ConsolidateLines()
         {
-            List<Element> pageItems = template.ForPage(PageNumber);
+            // 1. Get ALL raw lines from the global sections, but FILTER by the current PageNumber
+            Element sysH = SystemSectionManager.GetOrCreate(template, RetrievalKind.LineH);
+            Element sysV = SystemSectionManager.GetOrCreate(template, RetrievalKind.LineV);
+
+            // We only merge lines that are on THIS page
+            var horizontals = sysH.Children
+                .Where(x => x.PageNumber == PageNumber)
+                .OrderByDescending(r => r.Top).ThenBy(r => r.Left)
+                .ToList();
+
+            var verticals = sysV.Children
+                .Where(x => x.PageNumber == PageNumber)
+                .OrderBy(r => r.Left).ThenByDescending(r => r.Top)
+                .ToList();
 
             List<Element> consolidated = [];
-
-            List<Element> horizontals = [.. pageItems
-                .Where(r => r.Type == ElementType.HorizontalLine)
-                .OrderByDescending(r => r.Top)
-                .ThenBy(r => r.Left)];
-
-            List<Element> verticals = [.. pageItems
-                .Where(r => r.Type == ElementType.VerticalLine)
-                .OrderBy(r => r.Left)
-                .ThenByDescending(r => r.Top)];
-
-//            consolidated.AddRange(MergeAligned(horizontals, isHorizontal: true, PageNumber));
             consolidated.AddRange(MergeAligned(horizontals, isHorizontal: true));
-//            consolidated.AddRange(MergeAligned(verticals, isHorizontal: false, PageNumber));
             consolidated.AddRange(MergeAligned(verticals, isHorizontal: false));
 
-            // create or reuse the system section
-            Element sysMerged = SystemSectionManager.GetOrCreate(template, PageNumber, RetrievalKind.ConsolidatedLines, template.GetPage(PageNumber).Size);
+            // 2. Get/Create the Global Consolidated Section
+            Element sysMerged = SystemSectionManager.GetOrCreate(template, RetrievalKind.ConsolidatedLines);
 
             foreach (Element item in consolidated)
             {
                 item.ParentId = sysMerged.Id;
                 item.Retrieval = RetrievalKind.ConsolidatedLines;
-                pageItems.Add(item);
+                item.PageNumber = PageNumber; // Ensure merged lines know their page
+
+                // Add to Global Section
+                sysMerged.Children.Add(item);
             }
 
-            pageItems.RemoveAll(i =>
-                i.Retrieval == RetrievalKind.LineH ||
-                i.Retrieval == RetrievalKind.LineV);
+            // Optional: You might want to remove the raw lines (horizontals/verticals) from sysH/sysV
+            // to avoid duplicates, or keep them as "Raw" data.
+            // For now, I will leave them, but often we hide the raw lines once consolidated.
 
-            List<Element> systemSections = [.. pageItems.Where(r => r.Type == ElementType.Section && r.IsSystemContainer)];
-
-            foreach(Element? section in systemSections)
-            {
-                if (!pageItems.Any(r => r.ParentId == section.Id))
-                {
-                    pageItems.Remove(section);
-                }
-            }
-            //string result = $"Found {consolidated.Count} new lines.";
             return consolidated.Count;
         }
 
         public int FindRectangles()
         {
-            List<Element> pageItems = template.ForPage(PageNumber);
+            // 1. Get consolidated lines for THIS page
+            Element sysMerged = SystemSectionManager.GetOrCreate(template, RetrievalKind.ConsolidatedLines);
 
-            // 1. Create the 'Used'-trackable lists
+            var linesToSearch = sysMerged.Children
+                .Where(x => x.PageNumber == PageNumber)
+                .ToList();
+
             List<NormalizedHLine> hLines = [];
             List<NormalizedVLine> vLines = [];
 
-            // Get all consolidated lines to be used for detection
-            List<Element> linesToSearch = [.. pageItems.Where(r => r.Retrieval == RetrievalKind.ConsolidatedLines)];
-
-            foreach (Element? line in linesToSearch)
+            foreach (Element line in linesToSearch)
             {
                 if (line.Type == ElementType.HorizontalLine)
                 {
-                    hLines.Add(new NormalizedHLine(
-                        line.Id,
-                        line.Top,
-                        line.Bottom,
-                        line.Left - 1.0f, // Your 'trashold'
-                        line.Right + 1.0f
-                    ));
+                    hLines.Add(new NormalizedHLine(line.Id, line.Top, line.Bottom, line.Left - 1.0f, line.Right + 1.0f));
                 }
                 else if (line.Type == ElementType.VerticalLine)
                 {
-                    vLines.Add(new NormalizedVLine(
-                        line.Id,
-                        line.Left,
-                        line.Right,
-                        line.Bottom - 1.0f,
-                        line.Top + 1.0f
-                    ));
+                    vLines.Add(new NormalizedVLine(line.Id, line.Left, line.Right, line.Bottom - 1.0f, line.Top + 1.0f));
                 }
             }
 
             // 2. Find rectangles
             List<Element> foundRects = FindRectangles(vLines, hLines);
 
-            // 3. Get the IDs of all lines that were used
-            HashSet<string> usedLineIds = [];
-            foreach (NormalizedHLine? h in hLines.Where(l => l.Used))
-                usedLineIds.Add(h.OriginalId);
-            foreach (NormalizedVLine? v in vLines.Where(l => l.Used))
-                usedLineIds.Add(v.OriginalId);
-
-            // 4. Remove the used lines from the template
-            pageItems.RemoveAll(r => usedLineIds.Contains(r.Id));
-
-            // 5. Add the new "ClosedArea" rectangles
-            Element sysAreas = SystemSectionManager.GetOrCreate(template, PageNumber, RetrievalKind.ClosedArea, template.GetPage(PageNumber).Size);
+            // 3. Add to Global Closed Areas
+            Element sysAreas = SystemSectionManager.GetOrCreate(template, RetrievalKind.ClosedArea);
 
             foreach (Element rect in foundRects)
             {
                 rect.PageNumber = PageNumber;
                 rect.ParentId = sysAreas.Id;
                 rect.Retrieval = RetrievalKind.ClosedArea;
-                pageItems.Add(rect);
+                sysAreas.Children.Add(rect);
             }
-            //string result = $"Found {hLines.Count} horizontal lines and {vLines.Count} vertical lines for rectangle detection.";
-            return foundRects.Count;
 
+            // Note: We are NOT removing the lines used to form the rectangle from the global list here.
+            // You can implement that logic if you want to "consume" the lines.
+
+            return foundRects.Count;
         }
 
-//        private List<Element> MergeAligned(List<Element> lines, bool isHorizontal, int pageNumber)
+        //        private List<Element> MergeAligned(List<Element> lines, bool isHorizontal, int pageNumber)
         private List<Element> MergeAligned(List<Element> lines, bool isHorizontal)
         {
             List<Element> merged = [];
