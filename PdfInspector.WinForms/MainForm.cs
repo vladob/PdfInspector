@@ -146,8 +146,10 @@ namespace PdfInspector.WinForms
 
         private void OnNode_MouseClick(object sender, TreeNodeMouseClickEventArgs e)
         {
+            /*
             if (e.Node?.Tag is Element r)
                 SelectItemInList(r);
+            */
         }
 
         private void OnChildren_SelectedIndexChanged(object? sender, EventArgs e)
@@ -257,10 +259,13 @@ namespace PdfInspector.WinForms
 
         private void OnNumericZoomPct_ValueChanged(object sender, EventArgs e)
         {
+            UpdateZoomUi();
+/*
             renderer.Zoom = (double)numericZoomPct.Value / 100.0;
             //renderer.Invalidate();
             overlay.Bounds = renderer.DisplayRectangle;
             overlay.Invalidate();
+*/
         }
 
         private void CloseApp(object sender, EventArgs e)
@@ -296,8 +301,8 @@ namespace PdfInspector.WinForms
             zeroBased = Math.Clamp(zeroBased, 0, doc.PageCount - 1);
             renderer.Page = zeroBased;
             RefreshPageUi();
-            RebuildOutlineTree(selectId: (props.SelectedObject as Element)?.Id, ensureVisible: true);
-            RebuildChildrenList();
+            //RebuildOutlineTree(selectId: (props.SelectedObject as Element)?.Id, ensureVisible: true);
+            //RebuildChildrenList();
 
             overlay.Invalidate();
         }
@@ -319,7 +324,12 @@ namespace PdfInspector.WinForms
 
         private void UpdateZoomUi()
         {
-            if (numericZoomPct == null) return;
+            if (renderer.Document != null && numericZoomPct != null)
+            {
+                renderer.Zoom = (double)numericZoomPct.Value / 100.0;
+                overlay.Bounds = renderer.DisplayRectangle;
+                overlay.Invalidate();
+            }
         }
 
         private void RebuildChildrenList()
@@ -367,7 +377,7 @@ namespace PdfInspector.WinForms
             lstChildren.EndUpdate();
         }
 
-        private void SelectItemInList(Element r)
+        private void SelectItemInListOld(Element r)
         {
             // Ensure we’re in Elements mode so dimming/selection behaves as intended
             if (!rbElements.Checked)
@@ -385,7 +395,45 @@ namespace PdfInspector.WinForms
             overlay.Invalidate();
         }
 
-         private void RebuildOutlineTree(string? selectId = null, bool ensureVisible = false)
+        private void SelectItemInList(Element r)
+        {
+            // 1. Update the property grid immediately.
+            // We do this FIRST so that if SetPage() triggers RebuildOutlineTree(),
+            // it can find the correct ID to re-select in the tree.
+            props.SelectedObject = r;
+
+            // 2. Check for Page Jump
+            // r.PageNumber is 1-based, renderer.Page is 0-based.
+            int targetPageIndex = r.PageNumber - 1;
+
+            // Safety check for valid page index
+            if (doc != null && targetPageIndex >= 0 && targetPageIndex < doc.PageCount)
+            {
+                if (renderer.Page != targetPageIndex)
+                {
+                    // This will change the page, rebuild the tree, and re-select the node 
+                    // (triggering this method again, but the second time the page will match).
+                    SetPage(targetPageIndex);
+                    return;
+                }
+            }
+
+            // 3. Ensure we’re in Elements mode so dimming/selection behaves as intended
+            if (!rbElements.Checked)
+            {
+                rbElements.Checked = true; // triggers SetMode(Elements) via handler
+            }
+
+            // 4. Select on canvas and (if element) activate its parent section
+            //overlay.SelectById(r.Id, ensureActiveSectionForElements: true);
+            overlay.SelectElement(r);
+
+            // 5. Redraw
+            // RefreshSectionPicker(); // Uncomment if you add the section picker back
+            overlay.Invalidate();
+        }
+
+        private void RebuildOutlineTree(string? selectId = null, bool ensureVisible = false)
         {
             if (treeOutline == null || template == null) return;
 

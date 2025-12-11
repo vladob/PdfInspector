@@ -52,6 +52,7 @@ namespace PdfInspector.WinForms
         double lastZoom = -1;
         public int displX = 0;
         public int displY = 0;
+        public int deltaY = 16;
 
         public OverlayControl(PdfRenderer renderer)
         {
@@ -131,6 +132,7 @@ namespace PdfInspector.WinForms
             DrawContextLayer(g);
 
             // 2. Draw Active Items
+            IEnumerable<Element> DebugEntities = GetEntitiesForProcessing();
             foreach (Element el in GetEntitiesForProcessing())
             {
                 bool isSelected = _selectionIds.Contains(el.Id);
@@ -527,21 +529,24 @@ namespace PdfInspector.WinForms
         {
 
             SizeF pageSize = _renderer.Document!.PageSizes[_renderer.Page];
-            _ = _renderer.ZoomMode switch
-            {
-                PdfViewerZoomMode.FitWidth => _renderer.ClientSize.Width / pageSize.Width,
-                PdfViewerZoomMode.FitHeight => _renderer.ClientSize.Height / pageSize.Height,
-                PdfViewerZoomMode.FitBest => Math.Min(_renderer.ClientSize.Width / pageSize.Width, _renderer.ClientSize.Height / pageSize.Height),
-                _ => 1.0
-            };
+            SizeF clientSize = _renderer.ClientSize;
 
+            //SizeF pageSize = _renderer.DisplayRectangle.Size;
+
+            /*
+                        _ = _renderer.ZoomMode switch
+                        {
+                            PdfViewerZoomMode.FitWidth => _renderer.ClientSize.Width / pageSize.Width,
+                            PdfViewerZoomMode.FitHeight => _renderer.ClientSize.Height / pageSize.Height,
+                            PdfViewerZoomMode.FitBest => Math.Min(_renderer.ClientSize.Width / pageSize.Width, _renderer.ClientSize.Height / pageSize.Height),
+                            _ => 1.0
+                        };
+            */
             double scale = _renderer.ZoomMode switch
             {
-                PdfViewerZoomMode.FitWidth => (_renderer.ClientSize.Width - 16) / pageSize.Width,
-                PdfViewerZoomMode.FitHeight => (_renderer.ClientSize.Height - 16) / pageSize.Height,
-                PdfViewerZoomMode.FitBest => Math.Min(
-                    _renderer.ClientSize.Width / pageSize.Width,
-                    _renderer.ClientSize.Height / pageSize.Height),
+                PdfViewerZoomMode.FitWidth  => (clientSize.Width - 15) / pageSize.Width,
+                PdfViewerZoomMode.FitHeight => (clientSize.Height - 15) / pageSize.Height,
+                PdfViewerZoomMode.FitBest   => Math.Min(clientSize.Width / pageSize.Width,clientSize.Height / pageSize.Height),
                 _ => 1.0
             };
 
@@ -549,25 +554,165 @@ namespace PdfInspector.WinForms
             //scale = _renderer.Zoom * scale;
             scale = _renderer.Zoom * scale; //* 0.985;
 
-            int renderW = (int)Math.Round(pageSize.Width * scale);
-            int renderH = (int)Math.Round(pageSize.Height * scale);
+            double renderW = pageSize.Width * scale;
+            double renderH = pageSize.Height * scale;
 
             // Horizontal: center when the page is narrower than the overlay;
             // otherwise (wider), let scrolling handle it (offset 0).
-            int offsetX = Math.Max(0, (this.Width - renderW) / 2) + displX;
+            double offsetX = (int)Math.Max(0, (this.Width - renderW) / 2) + displX;
 
             // Vertical: TOP-ALIGN to match PdfRenderer behavior when page is shorter than viewport.
             // (This fixes the visual mismatch you saw when zoom < 100% in FitWidth.)
-            int offsetY = 6;
+
+            double offsetY = (int)7.5 + ((renderH + deltaY) * _renderer.Page);
 
             if (lastZoom != _renderer.Zoom)
             {
                 Debug.Print($"GetPageBoundsOnScreen: pageSize=({pageSize.Width},{pageSize.Height}), scale={scale}, render=({renderW},{renderH}), offset=({offsetX},{offsetY})");
                 lastZoom = _renderer.Zoom;
             }
+            Rectangle ret = new Rectangle((int)Math.Round(offsetX), (int)Math.Round(offsetY), (int)Math.Round(renderW), (int)Math.Round(renderH));
+            return ret;
+        }
+
+        private Rectangle GetPageBoundsOnScreenGeminiOld()
+        {
+            if (_renderer.Document == null) return Rectangle.Empty;
+
+            var pageSize = _renderer.Document.PageSizes[_renderer.Page];
+
+            // 1. Calculate the Scale (Zoom Factor)
+            // PdfiumViewer's Zoom property is a multiplier. 1.0 = 100%.
+            // However, in FitWidth/FitHeight modes, we must calculate the effective scale.
+
+            double scale = 1.0;
+
+            // The "Client" area we are drawing into
+            double viewportW = this.Width;
+            double viewportH = this.Height;
+
+            switch (_renderer.ZoomMode)
+            {
+                case PdfViewerZoomMode.FitWidth:
+                    scale = (viewportW - 16) / pageSize.Width; // -16 for potential scrollbar approximation
+                                                               // If the calculated height fits, we might need to adjust, but usually FitWidth dictates scale.
+                    break;
+                case PdfViewerZoomMode.FitHeight:
+                    scale = (viewportH - 16) / pageSize.Height;
+                    break;
+                case PdfViewerZoomMode.FitBest:
+                    scale = Math.Min((viewportW - 16) / pageSize.Width, (viewportH - 16) / pageSize.Height);
+                    break;
+                default:
+                    // For fixed zoom (e.g. 100%, 200%), use the .Zoom property
+                    scale = _renderer.Zoom;
+                    break;
+            }
+
+            // 2. Calculate the Pixel Dimensions of the Page
+            int renderW = (int)(pageSize.Width * scale);
+            int renderH = (int)(pageSize.Height * scale);
+
+            // 3. Calculate Centering Offsets
+            // If the rendered page is smaller than the viewport, PdfiumViewer centers it.
+            // If it is larger, it aligns to Top/Left (0,0) and lets the parent container scroll.
+
+            // NOTE: If OverlayControl is *inside* the scrolling container (parented to PdfRenderer), 
+            // we don't handle scroll offsets here (they are handled by the parent's scrollbar).
+            // If OverlayControl is sitting *on top* (sibling), we must account for AutoScrollPosition.
+
+            int offsetX = 0;
+            int offsetY = 0;
+
+            if (renderW < viewportW)
+            {
+                offsetX = (int)((viewportW - renderW) / 2);
+            }
+
+            if (renderH < viewportH)
+            {
+                offsetY = (int)((viewportH - renderH) / 2);
+            }
+
+            // CRITICAL FIX: Removed the hardcoded '6' and 'displX'. 
+            // If you find PdfiumViewer adds a specific padding (shadow/border), 
+            // you might need a small constant (e.g. +2), but +6 usually implies a title bar diff.
+
             return new Rectangle(offsetX, offsetY, renderW, renderH);
         }
 
+        private Rectangle GetPageBoundsOnScreenOld()
+        {
+            if (_renderer.Document == null) return Rectangle.Empty;
+
+            var pageSize = _renderer.Document.PageSizes[_renderer.Page];
+            var clientSize = _renderer.ClientSize;
+
+            // 1. Calculate the Base Fit Scale
+            // This represents the "100%" scale for the current mode.
+            double fitScale = 1.0;
+
+            // We subtract a small buffer (e.g. 16px) for scrollbars to ensure "Fit" doesn't trigger a scrollbar loop.
+            int scrollbarW = 16;
+            int scrollbarH = 16;
+
+            switch (_renderer.ZoomMode)
+            {
+                case PdfViewerZoomMode.FitWidth:
+                    fitScale = (double)(clientSize.Width - scrollbarW) / pageSize.Width;
+                    break;
+                case PdfViewerZoomMode.FitHeight:
+                    fitScale = (double)(clientSize.Height - scrollbarH) / pageSize.Height;
+                    break;
+                case PdfViewerZoomMode.FitBest:
+                    double wScale = (double)(clientSize.Width - scrollbarW) / pageSize.Width;
+                    double hScale = (double)(clientSize.Height - scrollbarH) / pageSize.Height;
+                    fitScale = Math.Min(wScale, hScale);
+                    break;
+                default:
+                    // In Fixed mode, the base is 1:1
+                    fitScale = 1.0;
+                    break;
+            }
+
+            // 2. Apply the User's Zoom Multiplier
+            // If Zoom is 100%, we use fitScale. If 50%, we use half of fitScale.
+            double finalScale = fitScale * _renderer.Zoom;
+
+            // 3. Calculate Rendered Dimensions
+            int renderW = (int)(pageSize.Width * finalScale);
+            int renderH = (int)(pageSize.Height * finalScale);
+
+            // 4. Calculate Position (Center vs Scroll)
+            // If smaller than viewport -> Center it.
+            // If larger -> Align top-left (and assume parent handles scroll offset).
+
+            int offsetX = Math.Max(0, (this.Width - renderW) / 2) + displX;
+            int offsetY = 0;
+/*
+            if (renderW < clientSize.Width)
+            {
+                offsetX = (clientSize.Width - renderW) / 2;
+            }
+            else
+            {
+                // If the page is wider than the screen, it is scrolled.
+                // We need to grab the current scroll offset.
+                // PdfiumViewer often updates DisplayRectangle.X/Y to negative values representing scroll.
+                offsetX = _renderer.DisplayRectangle.X;
+            }
+*/
+            if (renderH < clientSize.Height)
+            {
+                offsetY = _renderer.DisplayRectangle.Y + 6;
+            }
+            else
+            {
+                offsetY = _renderer.DisplayRectangle.Y + 6;
+            }
+
+            return new Rectangle(offsetX, offsetY, renderW, renderH);
+        }
         private PointF ScreenToPdf(Point pt)
         {
             Rectangle pb = GetPageBoundsOnScreen();
@@ -605,7 +750,7 @@ namespace PdfInspector.WinForms
             return new PdfRect(left, top, right, bottom);
         }
 */
-        private Rectangle PdfToScreen(Element r)
+        private Rectangle PdfToScreenOld(Element r)
         {
             Rectangle pb = GetPageBoundsOnScreen();
             SizeF pageSize = _renderer.Document!.PageSizes[_renderer.Page];
@@ -619,6 +764,29 @@ namespace PdfInspector.WinForms
             int x2 = (int)Math.Round(pb.Left + nx2 * pb.Width, 1);
             int y1 = (int)Math.Round(pb.Top + ny1 * pb.Height, 1);
             int y2 = (int)Math.Round(pb.Top + ny2 * pb.Height, 1);
+
+            return Rectangle.FromLTRB(x1, y1, x2, y2);
+        }
+
+        private Rectangle PdfToScreen(Element r)
+        {
+            Rectangle pb = GetPageBoundsOnScreen(); // This now returns the corrected rectangle
+            SizeF pageSize = _renderer.Document!.PageSizes[_renderer.Page];
+
+            // Standard normalization logic
+            float nx1 = r.Left / pageSize.Width;
+            float nx2 = r.Right / pageSize.Width;
+            // Invert Y-Axis
+            float ny1 = 1 - (r.Top / pageSize.Height);
+            float ny2 = 1 - (r.Bottom / pageSize.Height);
+
+            int x1 = (int)(pb.Left + nx1 * pb.Width);
+            int x2 = (int)(pb.Left + nx2 * pb.Width);
+            //int y1 = (int)(pb.Top + ny1 * pb.Height);
+            //int y2 = (int)(pb.Top + ny2 * pb.Height);
+
+            int y1 = (int)(pb.Top + ny1 * pb.Height + (r.PageNumber - 1) * pb.Height);
+            int y2 = (int)(pb.Top + ny2 * pb.Height + (r.PageNumber - 1) * pb.Height);
 
             return Rectangle.FromLTRB(x1, y1, x2, y2);
         }
