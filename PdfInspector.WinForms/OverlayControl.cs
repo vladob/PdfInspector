@@ -186,7 +186,7 @@ namespace PdfInspector.WinForms
             }
         }
 
-        private IEnumerable<Element> GetEntitiesForProcessing()
+        private IEnumerable<Element> GetEntitiesForProcessingOld4()
         {
             if (_renderer.Document == null) return Enumerable.Empty<Element>();
             int currentPage = _renderer.Page + 1;
@@ -232,6 +232,56 @@ namespace PdfInspector.WinForms
 
             // In Sections mode, we show everything that is visible
             return visibleItems;
+        }
+
+        private IEnumerable<Element> GetEntitiesForProcessing()
+        {
+            if (_renderer.Document == null) return Enumerable.Empty<Element>();
+            int currentPage = _renderer.Page + 1;
+
+            List<Element> result = new();
+
+            // --- QUERY 1: System Layers (Global) ---
+            // "SELECT * FROM SystemElements WHERE Visible = TRUE"
+            var visibleLayers = _template.SystemElements.Where(layer => layer.Visible);
+
+            foreach (var layer in visibleLayers)
+            {
+                // "SELECT * FROM Children WHERE Page = Current AND Visible = TRUE"
+                // We know the parent is visible, so we just check the child's own flag.
+                result.AddRange(layer.Children
+                    .Where(c => c.PageNumber == currentPage && c.Visible));
+            }
+
+            // --- QUERY 2: User Structure (Page Level) ---
+            // "SELECT * FROM PageElements WHERE Page = Current"
+            // Note: TemplatePage doesn't have a Visible flag yet, but we assume the page itself is "active".
+            var pageData = _template.GetPage(currentPage);
+
+            // We need to act recursively here because User Sections can nest (Section -> Table -> Row).
+            // But since you mentioned User Sections might span pages (conceptually), 
+            // strictly speaking, the Element model puts them on a specific page.
+
+            void CollectVisibleUserNodes(IEnumerable<Element> nodes)
+            {
+                foreach (var node in nodes)
+                {
+                    if (!node.Visible) continue; // Stop if this branch is hidden
+
+                    // Add the container itself (so we can see the border of the section)
+                    result.Add(node);
+
+                    // Drill down
+                    if (node.Children.Count > 0)
+                    {
+                        CollectVisibleUserNodes(node.Children);
+                    }
+                }
+            }
+
+            CollectVisibleUserNodes(pageData.Elements);
+
+            return result;
         }
 
         /// <summary>
@@ -797,7 +847,7 @@ namespace PdfInspector.WinForms
                 Debug.Print($"GetPageBoundsOnScreen: pageSize=({pageSize.Width},{pageSize.Height}), scale={scale}, render=({renderW},{renderH}), offset=({offsetX},{offsetY})");
                 lastZoom = _renderer.Zoom;
             }
-            Rectangle ret = new Rectangle((int)Math.Round(offsetX), (int)Math.Round(offsetY), (int)Math.Round(renderW), (int)Math.Round(renderH));
+            Rectangle ret = new((int)Math.Round(offsetX), (int)Math.Round(offsetY), (int)Math.Round(renderW), (int)Math.Round(renderH));
             return ret;
         }
 

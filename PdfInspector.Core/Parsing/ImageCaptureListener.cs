@@ -1,8 +1,10 @@
-﻿using iText.Kernel.Pdf;
+﻿using iText.Kernel.Geom; // For Matrix
+using iText.Kernel.Pdf;
 using iText.Kernel.Pdf.Canvas.Parser;
 using iText.Kernel.Pdf.Canvas.Parser.Data;
 using iText.Kernel.Pdf.Canvas.Parser.Listener;
 using iText.Kernel.Pdf.Xobject;
+using PdfInspector.Domain.Model;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -13,8 +15,11 @@ namespace PdfInspector.Core.Parsing
 {
     public class ImageCaptureListener : IEventListener
     {
-        // This list holds the raw Bitmaps found on the page
+        // OLD list (keep for backward compatibility if needed, or remove)
         public List<Bitmap> Images { get; } = [];
+
+        // NEW list: Tuple of (Bitmap, Location)
+        public List<(Bitmap Image, PdfRect Rect)> ImagesWithBounds { get; } = [];
 
         public float MaxImageWidth { get; set; } = 5000;
         public float MaxImageHeight { get; set; } = 5000;
@@ -27,36 +32,59 @@ namespace PdfInspector.Core.Parsing
             PdfImageXObject imageObject = renderInfo.GetImage();
             if (imageObject == null) return;
 
-            // 1. Capture the Main Image
-            CaptureImageFromObject(imageObject);
+            // --- Capture Geometry (CTM) ---
+            Matrix ctm = renderInfo.GetImageCtm();
 
-            // 2. Check for SMask (The "Hidden" QR Code)
+            // Calculate Bounds assuming standard axis-aligned scaling/translation.
+            // CTM maps the unit square (0,0)->(1,1) to the image location on the page.
+            float x = ctm.Get(Matrix.I31); // Translation X
+            float y = ctm.Get(Matrix.I32); // Translation Y
+            float w = ctm.Get(Matrix.I11); // Scale X (Width)
+            float h = ctm.Get(Matrix.I22); // Scale Y (Height)
+
+            // Note: PDF Coordinates usually have Y=0 at the bottom.
+            // Our PdfRect expects (Left, Top, Right, Bottom).
+            // Top is usually y + h, Bottom is y.
+            PdfRect bounds = new(x, y + h, x + w, y);
+
+            // 1. Capture the Main Image
+            CaptureImageFromObject(imageObject, bounds);
+
+            // 2. Check for SMask (Hidden QR Code mask)
+            // Note: SMask usually shares the same bounds as the parent image.
             PdfStream maskStream = imageObject.GetPdfObject().GetAsStream(PdfName.SMask);
             if (maskStream != null)
             {
                 try
                 {
                     PdfImageXObject maskImage = new(maskStream);
-                    CaptureImageFromObject(maskImage);
+                    CaptureImageFromObject(maskImage, bounds);
                 }
                 catch
                 {
-                    // Not a valid image mask, ignore
+                    // Ignore invalid masks
                 }
             }
         }
 
-        private void CaptureImageFromObject(PdfImageXObject imageObject)
+        private void CaptureImageFromObject(PdfImageXObject imageObject, PdfRect bounds)
         {
             try
             {
                 byte[] bytes = imageObject.GetImageBytes();
                 if (bytes == null) return;
 
-                // Create a Bitmap from bytes (and copy it to detach from the stream)
                 using MemoryStream ms = new(bytes);
-                Bitmap bmp = new(ms);
-                Images.Add(new Bitmap(bmp)); // Add a copy
+                using Bitmap sourceBmp = new(ms);
+
+                // Create a clean copy to detach from the stream
+                Bitmap bmp = new(sourceBmp);
+
+                // Add to Old List
+                Images.Add(bmp);
+
+                // Add to New List
+                ImagesWithBounds.Add((bmp, bounds));
             }
             catch (Exception ex)
             {

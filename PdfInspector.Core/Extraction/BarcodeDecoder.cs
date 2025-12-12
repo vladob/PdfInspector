@@ -14,7 +14,7 @@ namespace PdfInspector.Core.Extraction
             // --- 1. Check for QR Faktura (Czech) ---
             if (qrText.StartsWith("SID*"))
             {
-                QrFakturaData fakturaData = DecodeQrFaktura(qrText);
+                QrFakturaData fakturaData = DecodeQrFaktura(qrText) with { Format = "QrFaktura (CZ)" };
                 barcodeFound = new DecodedBarcode
                 {
                     BarcodeType = "QrFaktura",
@@ -29,7 +29,7 @@ namespace PdfInspector.Core.Extraction
                 try
                 {
                     //var decoder = new PayBySquareDecoder();
-                    PayBySquareData payData = DecodePayBySquare(qrText);
+                    PayBySquareData payData = DecodePayBySquare(qrText) with { Format = "PayBySquare (SK)" };
                     barcodeFound = new DecodedBarcode
                     {
                         BarcodeType = "PayBySquare",
@@ -48,7 +48,7 @@ namespace PdfInspector.Core.Extraction
             else if (qrText.StartsWith("UPNQR"))
             {
                 //var decoder = new QrDecoder();
-                UpnQrData upnData = DecodeUpn(qrText);
+                UpnQrData upnData = DecodeUpn(qrText) with { Format = "UpnQr (SI)" };
                 barcodeFound = new DecodedBarcode
                 {
                     BarcodeType = "UpnQr",
@@ -70,6 +70,7 @@ namespace PdfInspector.Core.Extraction
             }
             return barcodeFound;
         }
+
         private static readonly string[] sourceArray = [ "SID", "Version", "ID", "DD", "AM", "MSG", "ON", "VS",
                          "VII", "INI", "VIR", "INR", "DUZP", "DPPD", "DT",
                          "TB0", "T0", "CC", "X-SW" ];

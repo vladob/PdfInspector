@@ -130,7 +130,7 @@ namespace PdfInspector.WinForms
                     //? overlay.GetSectionById(sel.ParentId!)?.Name
                     ? FindSection(sel.ParentId!)?.Name
                     : null;
-                props.SelectedObject = sel;
+                UpdatePropertyGridForSelection(sel);
                 if (sel.Type == ElementType.Section)
                 {
                     RebuildChildrenList();
@@ -433,296 +433,130 @@ namespace PdfInspector.WinForms
             overlay.Invalidate();
         }
 
-        private void RebuildOutlineTreeOld(string? selectId = null, bool ensureVisible = false)
-        {
-            if (treeOutline == null || template == null) return;
-
-            HashSet<string> expanded = CaptureExpandedNodeKeys(treeOutline);
-            //var prevSelectedId = selectId ?? (treeOutline.SelectedNode?.Tag as Element)?.Id;
-
-            treeOutline.BeginUpdate();
-            treeOutline.Nodes.Clear();
-
-            // 1. Document-Level Data
-            if (template.AcroFormFields.Any())
-            {
-                TreeNode acroNode = new("AcroForm Fields")
-                {
-                    Tag = new DictionaryPropertyGridAdapter(template.AcroFormFields),
-                    ImageIndex = 2,
-                    SelectedImageIndex = 2
-                };
-                treeOutline.Nodes.Add(acroNode);
-            }
-
-            // 2. Page Loop (Populate all pages)
-            foreach (TemplatePage page in template.Pages.Values)
-            {
-                TreeNode pageNode = new($"Page {page.Page}")
-                {
-                    Tag = page, // Optional: Tag with page object if needed
-                    ImageIndex = 0,
-                    SelectedImageIndex = 0
-                };
-
-                // A. Barcodes
-                if (page.Barcodes.Count != 0)
-                {
-                    TreeNode barcodesRoot = new("Barcodes")
-                    {
-                        ImageIndex = 3,
-                        SelectedImageIndex = 3
-                    };
-
-                    foreach (DecodedBarcode b in page.Barcodes)
-                    {
-                        TreeNode bNode = new($"QR: {b.BarcodeType}") { Tag = b.Decoded };
-                        barcodesRoot.Nodes.Add(bNode);
-                    }
-                    pageNode.Nodes.Add(barcodesRoot);
-                }
-
-                // B. Elements (Recursive)
-                // We only iterate the top-level elements (e.g., System Sections)
-                // and let the helper function handle the children.
-                foreach (Element element in page.Elements)
-                {
-                    AddElementNodeRecursively(pageNode.Nodes, element);
-                }
-
-                treeOutline.Nodes.Add(pageNode);
-            }
-
-            // Restore state logic...
-            RestoreExpandedNodeKeys(treeOutline, expanded);
-            // (Rest of your selection restoration logic)
-
-            treeOutline.EndUpdate();
-        }
-
-        private void RebuildOutlineTreeOld2(string? selectId = null, bool ensureVisible = false)
-        {
-            if (treeOutline == null || template == null) return;
-            treeOutline.BeginUpdate();
-            treeOutline.Nodes.Clear();
-
-            // --- 1. GLOBAL LAYERS (System Sections) ---
-            if (template.SystemElements.Count > 0)
-            {
-                TreeNode layersRoot = new TreeNode("Raw Data Layers") { ImageIndex = 2, SelectedImageIndex = 2 };
-
-                foreach (var sysElem in template.SystemElements)
-                {
-                    // For the tree, we might just add the container node.
-                    // Expanding it could show thousands of items, so maybe we don't add children recursively 
-                    // OR we group them by page inside the tree node? 
-                    // For performance, let's just show the container for now.
-                    TreeNode node = new TreeNode($"{sysElem.Name} ({sysElem.Children.Count} items)")
-                    {
-                        Tag = sysElem,
-                        ImageIndex = 4, // distinct icon?
-                        SelectedImageIndex = 4
-                    };
-                    layersRoot.Nodes.Add(node);
-                }
-                treeOutline.Nodes.Add(layersRoot);
-            }
-
-            // --- 2. LOGICAL STRUCTURE (Pages & User Sections) ---
-            foreach (TemplatePage page in template.Pages.Values)
-            {
-                // Only show page if it has USER elements or Barcodes
-                // (Since raw text is now global, pages might be empty initially)
-                if (page.Elements.Count == 0 && page.Barcodes.Count == 0) continue;
-
-                TreeNode pageNode = new TreeNode($"Page {page.Page}")
-                {
-                    Tag = page,
-                    ImageIndex = 0,
-                    SelectedImageIndex = 0
-                };
-
-                // Add User Sections (Manual groupings)
-                foreach (Element element in page.Elements)
-                {
-                    AddElementNodeRecursively(pageNode.Nodes, element);
-                }
-
-                treeOutline.Nodes.Add(pageNode);
-            }
-
-            treeOutline.EndUpdate();
-        }
-
-        private void RebuildOutlineTreeOld3(string? selectId = null, bool ensureVisible = false)
-        {
-            if (treeOutline == null || template == null) return;
-            treeOutline.BeginUpdate();
-            treeOutline.Nodes.Clear();
-
-            int currentPage = renderer.Page + 1; // 1-based index
-
-            // --- 1. GLOBAL LAYERS (System Sections) ---
-            if (template.SystemElements.Count > 0)
-            {
-                TreeNode layersRoot = new TreeNode("Raw Data Layers") { ImageIndex = 2, SelectedImageIndex = 2 };
-
-                foreach (var sysElem in template.SystemElements)
-                {
-                    // Filter children to show ONLY those on the current page
-                    var pageChildren = sysElem.Children
-                        .Where(c => c.PageNumber == currentPage)
-                        .OrderBy(c => c.Top).ThenBy(c => c.Left) // Spatial sort helps usability
-                        .ToList();
-
-                    if (pageChildren.Count == 0) continue; // Skip empty layers for this page
-
-                    TreeNode node = new TreeNode($"{sysElem.Name} ({pageChildren.Count} items)")
-                    {
-                        Tag = sysElem,
-                        ImageIndex = 4,
-                        SelectedImageIndex = 4,
-                        Name = NodeKeyFor(sysElem) // Important for state restoration
-                    };
-
-                    // Add the children to the tree
-                    foreach (var child in pageChildren)
-                    {
-                        AddElementNodeRecursively(node.Nodes, child);
-                    }
-
-                    layersRoot.Nodes.Add(node);
-                }
-                treeOutline.Nodes.Add(layersRoot);
-                layersRoot.Expand(); // Optional: Auto-expand layers
-            }
-
-            // --- 2. LOGICAL STRUCTURE (User Sections on this Page) ---
-            // ... (This part of your code remains the same) ...
-            foreach (TemplatePage page in template.Pages.Values)
-            {
-                if (page.Page != currentPage) continue; // Only show current page in tree? Or keep all?
-                                                        // Usually, focusing on current page is cleaner.
-
-                TreeNode pageNode = new TreeNode($"User Defined (Page {page.Page})")
-                {
-                    Tag = page,
-                    ImageIndex = 0,
-                    SelectedImageIndex = 0
-                };
-
-                foreach (Element element in page.Elements)
-                {
-                    AddElementNodeRecursively(pageNode.Nodes, element);
-                }
-
-                treeOutline.Nodes.Add(pageNode);
-                pageNode.Expand();
-            }
-
-            // ... (Restore expansion state logic) ...
-            treeOutline.EndUpdate();
-        }
+      // --- The Recursive Helper ---
 
         private void RebuildOutlineTree(string? selectId = null, bool ensureVisible = false)
         {
+            // 1. REBUILD LAYERS (System Elements)
+            RebuildLayerTree();
+
+            // 2. REBUILD STRUCTURE (User Elements)
             if (treeOutline == null || template == null) return;
+
+            // Capture state for Structure Tree
+            var expandedState = CaptureExpandedNodeKeys(treeOutline);
+            var idToSelect = selectId ?? (treeOutline.SelectedNode?.Tag as Element)?.Id;
+
             treeOutline.BeginUpdate();
             treeOutline.Nodes.Clear();
 
-            // 1. GLOBAL RAW LAYERS (System Elements)
-            if (template.SystemElements.Count > 0)
+            // A. DOCUMENT ASSETS (Root Node)
+            TreeNode docRoot = new("Document Assets") { ImageIndex = 2, SelectedImageIndex = 2 };
+
+            // A1. AcroForm Fields
+            if (template.AcroFormFields.Count > 0)
             {
-                TreeNode layersRoot = new TreeNode("Raw Data Layers") { ImageIndex = 2, SelectedImageIndex = 2, Checked = true };
-
-                foreach (var sysElem in template.SystemElements)
+                TreeNode formsNode = new($"AcroForms ({template.AcroFormFields.Count})")
                 {
-                    // Create the Layer Node (e.g. "TextBounds")
-                    TreeNode layerNode = new TreeNode($"{sysElem.Name} ({sysElem.Children.Count})")
-                    {
-                        Tag = sysElem,
-                        ImageIndex = 4,
-                        SelectedImageIndex = 4,
-                        Checked = true // Default visible
-                    };
-
-                    // Group children by Page Number
-                    var childrenByPage = sysElem.Children
-                        .GroupBy(c => c.PageNumber)
-                        .OrderBy(g => g.Key);
-
-                    foreach (var pageGroup in childrenByPage)
-                    {
-                        // Create a "Page X" group node
-                        TreeNode pageGroupNode = new TreeNode($"Page {pageGroup.Key}")
-                        {
-                            ImageIndex = 0,
-                            SelectedImageIndex = 0,
-                            Checked = true
-                        };
-
-                        // Sort Spatially: Top-to-Bottom, Left-to-Right
-                        var sortedChildren = pageGroup
-                            .OrderByDescending(c => c.Top) // PDF coords: Higher Y is Top
-                            .ThenBy(c => c.Left);
-
-                        foreach (var child in sortedChildren)
-                        {
-                            // Use "Text" prefix for raw text, "Value" for semantic
-                            string prefix = child.Type == ElementType.Text ? "Text" : child.Type.ToString();
-
-                            TreeNode childNode = new TreeNode($"{prefix}: {child.Name}")
-                            {
-                                Tag = child,
-                                Name = child.Id, // For restoring selection
-                                Checked = child.Visible // Default visible (or bind to a child.Visible property)
-                            };
-                            pageGroupNode.Nodes.Add(childNode);
-                        }
-                        layerNode.Nodes.Add(pageGroupNode);
-                    }
-                    layersRoot.Nodes.Add(layerNode);
+                    Tag = template.AcroFormFields, // Selectable in PropertyGrid
+                    ImageIndex = 5, // Input icon
+                    SelectedImageIndex = 5
+                };
+                // Optional: Add individual fields as children
+                foreach (var kvp in template.AcroFormFields)
+                {
+                    formsNode.Nodes.Add(new TreeNode($"{kvp.Key}: {kvp.Value}"));
                 }
-                treeOutline.Nodes.Add(layersRoot);
-                // layersRoot.Expand(); // Optional
+                docRoot.Nodes.Add(formsNode);
             }
 
-            // 2. USER DEFINED STRUCTURE (All Pages)
-            TreeNode userRoot = new TreeNode("User Structure") { ImageIndex = 0, SelectedImageIndex = 0, Checked = true };
+            // A2. Embedded Files (You'll need to extract these to a list in PdfTemplate first)
+            // assuming template.EmbeddedFiles is a List<string> or similar
+            /* if (template.EmbeddedFiles.Count > 0)
+            {
+                TreeNode filesNode = new TreeNode($"Attachments ({template.EmbeddedFiles.Count})");
+                docRoot.Nodes.Add(filesNode);
+            }
+            */
 
+            // Only add Document Root if it has children
+            if (docRoot.Nodes.Count > 0)
+            {
+                treeOutline.Nodes.Add(docRoot);
+                docRoot.Expand();
+            }
+
+            // Only add USER Defined Pages
             foreach (var page in template.Pages.Values.OrderBy(p => p.Page))
             {
+                // Skip pages that have no user elements (optional)
                 if (page.Elements.Count == 0 && page.Barcodes.Count == 0) continue;
 
-                TreeNode pageNode = new TreeNode($"Page {page.Page}")
+                TreeNode pageNode = new($"Page {page.Page}")
                 {
                     Tag = page,
-                    Checked = true
+                    Checked = true // Page visibility logic if you implement it
                 };
 
                 foreach (Element element in page.Elements)
                 {
                     AddElementNodeRecursively(pageNode.Nodes, element);
                 }
-                userRoot.Nodes.Add(pageNode);
+                treeOutline.Nodes.Add(pageNode);
             }
 
-            if (userRoot.Nodes.Count > 0)
-            {
-                treeOutline.Nodes.Add(userRoot);
-                userRoot.Expand();
-            }
-
+            RestoreExpandedNodeKeys(treeOutline, expandedState);
+            // ... Restore selection logic ...
             treeOutline.EndUpdate();
         }
 
-        // --- The Recursive Helper ---
+        private void RebuildLayerTree()
+        {
+            if (treeLayers == null || template == null) return;
+            treeLayers.BeginUpdate();
+            treeLayers.Nodes.Clear();
+
+            foreach (var sysElem in template.SystemElements)
+            {
+                TreeNode layerNode = new($"{sysElem.Name} ({sysElem.Children.Count})")
+                {
+                    Tag = sysElem,
+                    Checked = sysElem.Visible
+                };
+
+                // Group by Page
+                var childrenByPage = sysElem.Children.GroupBy(c => c.PageNumber).OrderBy(g => g.Key);
+
+                foreach (var pageGroup in childrenByPage)
+                {
+                    TreeNode pageNode = new($"Page {pageGroup.Key}") { Checked = true };
+
+                    // Sort Spatially
+                    var sorted = pageGroup.OrderByDescending(c => c.Top).ThenBy(c => c.Left);
+
+                    foreach (var child in sorted)
+                    {
+                        TreeNode childNode = new($"{child.Name}")
+                        {
+                            Tag = child,
+                            Checked = child.Visible
+                        };
+                        pageNode.Nodes.Add(childNode);
+                    }
+                    layerNode.Nodes.Add(pageNode);
+                }
+                treeLayers.Nodes.Add(layerNode);
+            }
+            treeLayers.EndUpdate();
+        }
+
         private static void AddElementNodeRecursively(TreeNodeCollection parentCollection, Element element)
         {
             TreeNode node = new($"{element.Type}: {element.Name}")
             {
                 Tag = element,
-                Name = NodeKeyFor(element) // For state restoration
+                Name = NodeKeyFor(element), // For state restoration
+                Checked = element.Visible
             };
 
             // Recursively add children
@@ -784,6 +618,7 @@ namespace PdfInspector.WinForms
             return -1;
         }
 
+/*
         private bool SelectChild(Func<Element, bool> match, bool ensureVisible = true)
         {
             int i = FindChildIndex(match);
@@ -794,7 +629,7 @@ namespace PdfInspector.WinForms
             }
             return true;
         }
-
+*/
         private void AtAfterSelect(object sender, TreeViewEventArgs e)
         {
             if (e.Node?.Tag == null)
@@ -912,11 +747,11 @@ namespace PdfInspector.WinForms
 
         private void ToolsMenu_Click(object sender, EventArgs e)
         {
-            string message = string.Empty;
+            //string message = string.Empty;
 
             if (doc != null && currentPdfPath != null)
             {
-                ItemsCollector finder = new(template, renderer.Page + 1);
+                //ItemsCollector finder = new(template, renderer.Page + 1);
 
                 if (sender == miPreloadTextsFromPdf)
                 {
@@ -1001,7 +836,7 @@ namespace PdfInspector.WinForms
             }
             else
             {
-                message = "No PDF document is loaded.";
+                //message = "No PDF document is loaded.";
             }
 
             //UiHelpers.ShowMessageBoxCentered(this, message, "PdfInspector");
@@ -1043,23 +878,9 @@ namespace PdfInspector.WinForms
 
             try
             {
-                if (e.Node != null)
+                if (e.Node != null && e.Node.Tag is Element el)
                 {
-                    bool newState = e.Node.Checked;
-
-                    // 1. Update the bound Element
-                    if (e.Node.Tag is Element el)
-                    {
-                        el.Visible = newState;
-                    }
-
-                    // 2. Handle System Layers / Container Nodes
-                    // If the user unchecks a Container (e.g., "[System] TextBounds"), 
-                    // we should uncheck (hide) all its children too.
-                    if (e.Node.Nodes.Count > 0)
-                    {
-                        PropagateCheckState(e.Node, newState);
-                    }
+                    el.Visible = e.Node.Checked;
                 }
             }
             finally
@@ -1071,7 +892,7 @@ namespace PdfInspector.WinForms
             overlay.Invalidate();
         }
 
-        private void PropagateCheckState(TreeNode parent, bool checkState)
+        private static void PropagateCheckState(TreeNode parent, bool checkState)
         {
             foreach (TreeNode child in parent.Nodes)
             {
@@ -1090,7 +911,7 @@ namespace PdfInspector.WinForms
             }
         }
 
-        private void SetChildrenChecked(TreeNode node, bool isChecked)
+        private static void SetChildrenChecked(TreeNode node, bool isChecked)
         {
             foreach (TreeNode child in node.Nodes)
             {
@@ -1099,7 +920,7 @@ namespace PdfInspector.WinForms
             }
         }
 
-        private void CollectHiddenIds(TreeNodeCollection nodes, HashSet<string> hiddenIds)
+        private static void CollectHiddenIds(TreeNodeCollection nodes, HashSet<string> hiddenIds)
         {
             foreach (TreeNode node in nodes)
             {
@@ -1113,6 +934,91 @@ namespace PdfInspector.WinForms
                 // but explicit handling is safer if we lazy-load).
 
                 CollectHiddenIds(node.Nodes, hiddenIds);
+            }
+        }
+
+        private void TreeLayers_AfterCheck(object? sender, TreeViewEventArgs e)
+        {
+            // Remove handler to prevent recursive "echo" events if we modify nodes
+            treeLayers.AfterCheck -= TreeLayers_AfterCheck;
+
+            try
+            {
+                if (e.Node?.Tag is Element el)
+                {
+                    // Update Model
+                    el.Visible = e.Node.Checked;
+                }
+                else if (e.Node?.Tag is Element sysContainer && sysContainer.IsSystemContainer)
+                {
+                    // If the Layer Container (e.g. "Shapes") is toggled:
+                    sysContainer.Visible = e.Node.Checked;
+
+                    // OPTIONAL: Do you want to force-update all children?
+                    // As discussed, "Photoshop Style" usually implies the folder overrides children
+                    // without changing their individual state. 
+                    // Since our Overlay logic checks (Child.Visible && Parent.Visible), 
+                    // we ONLY need to update the Parent (sysContainer) here! 
+                    // The children can remain "Checked=true" in the tree, but they won't draw.
+                }
+            }
+            finally
+            {
+                treeLayers.AfterCheck += TreeLayers_AfterCheck;
+            }
+
+            // Force redraw to see changes
+            overlay.Invalidate();
+        }
+
+        private void TreeLayers_AfterSelect(object sender, TreeViewEventArgs e)
+        {
+            // A. Prevent re-entrancy if needed, or just check tag
+            if (e.Node?.Tag is Element el)
+            {
+                // Select in Property Grid
+                UpdatePropertyGridForSelection(el);
+
+                // Select in Overlay (Highlights it)
+                // Note: We use false for 'ensureActiveSection' because in Layers view 
+                // we just want to highlight, not necessarily switch editing contexts.
+                overlay.SelectElement(el);
+            }
+            else if (e.Node?.Tag is Element systemSection && systemSection.IsSystemContainer)
+            {
+                // If a whole layer is selected, maybe show its properties?
+                props.SelectedObject = systemSection;
+                overlay.SelectElement(null); // Clear specific selection
+            }
+        }
+
+        private void UpdatePropertyGridForSelection(Element? el)
+        {
+            if (el == null)
+            {
+                props.SelectedObject = null;
+                return;
+            }
+
+            // LOGIC: If it has Barcode Data, show the specific decoded object (e.g. PayBySquareData).
+            // This restores the view you had in "Barcodes.png".
+            if (el.BarcodeData != null)
+            {
+                if (el.BarcodeData.Decoded != null)
+                {
+                    // Show the high-level business object (IBAN, Amount, etc.)
+                    props.SelectedObject = el.BarcodeData.Decoded;
+                }
+                else
+                {
+                    // Show the raw barcode info (Text, Type) if decoding failed/wasn't structured
+                    props.SelectedObject = el.BarcodeData;
+                }
+            }
+            else
+            {
+                // It's a normal element (Line, Rect, Text) -> Show Element properties
+                props.SelectedObject = el;
             }
         }
     }

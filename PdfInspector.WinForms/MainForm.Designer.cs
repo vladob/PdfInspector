@@ -70,8 +70,10 @@ namespace PdfInspector.WinForms
             rightSplit = new SplitContainer();
             props = new PropertyGrid();
             tabs = new TabControl();
-            tabOutline = new TabPage();
+            tabStructure = new TabPage();
             treeOutline = new TreeView();
+            tabLayers = new TabPage();
+            treeLayers = new TreeView();
             tabChildren = new TabPage();
             lstChildren = new ListBox();
             Menu.SuspendLayout();
@@ -85,7 +87,8 @@ namespace PdfInspector.WinForms
             rightSplit.Panel2.SuspendLayout();
             rightSplit.SuspendLayout();
             tabs.SuspendLayout();
-            tabOutline.SuspendLayout();
+            tabStructure.SuspendLayout();
+            tabLayers.SuspendLayout();
             tabChildren.SuspendLayout();
             SuspendLayout();
             // 
@@ -459,7 +462,8 @@ namespace PdfInspector.WinForms
             // 
             // tabs
             // 
-            tabs.Controls.Add(tabOutline);
+            tabs.Controls.Add(tabStructure);
+            tabs.Controls.Add(tabLayers);
             tabs.Controls.Add(tabChildren);
             tabs.Dock = DockStyle.Fill;
             tabs.Location = new Point(0, 0);
@@ -468,16 +472,16 @@ namespace PdfInspector.WinForms
             tabs.Size = new Size(457, 208);
             tabs.TabIndex = 0;
             // 
-            // tabOutline
+            // tabStructure
             // 
-            tabOutline.Controls.Add(treeOutline);
-            tabOutline.Location = new Point(4, 24);
-            tabOutline.Name = "tabOutline";
-            tabOutline.Padding = new Padding(4);
-            tabOutline.Size = new Size(449, 180);
-            tabOutline.TabIndex = 1;
-            tabOutline.Text = "Outline";
-            tabOutline.UseVisualStyleBackColor = true;
+            tabStructure.Controls.Add(treeOutline);
+            tabStructure.Location = new Point(4, 24);
+            tabStructure.Name = "tabStructure";
+            tabStructure.Padding = new Padding(4);
+            tabStructure.Size = new Size(449, 180);
+            tabStructure.TabIndex = 1;
+            tabStructure.Text = "Structure";
+            tabStructure.UseVisualStyleBackColor = true;
             // 
             // treeOutline
             // 
@@ -494,6 +498,30 @@ namespace PdfInspector.WinForms
             treeOutline.AfterSelect += AtAfterSelect;
             treeOutline.NodeMouseClick += OnNode_MouseClick;
             treeOutline.KeyDown += TreeOutline_KeyDown;
+            // 
+            // tabLayers
+            // 
+            tabLayers.Controls.Add(treeLayers);
+            tabLayers.Location = new Point(4, 24);
+            tabLayers.Name = "tabLayers";
+            tabLayers.Padding = new Padding(3);
+            tabLayers.Size = new Size(449, 180);
+            tabLayers.TabIndex = 2;
+            tabLayers.Text = "Layers";
+            tabLayers.UseVisualStyleBackColor = true;
+            // 
+            // treeLayers
+            // 
+            treeLayers.CheckBoxes = true;
+            treeLayers.Dock = DockStyle.Fill;
+            treeLayers.FullRowSelect = true;
+            treeLayers.HideSelection = false;
+            treeLayers.Location = new Point(3, 3);
+            treeLayers.Name = "treeLayers";
+            treeLayers.Size = new Size(443, 174);
+            treeLayers.TabIndex = 0;
+            treeLayers.AfterCheck += TreeLayers_AfterCheck;
+            treeLayers.AfterSelect += TreeLayers_AfterSelect;
             // 
             // tabChildren
             // 
@@ -543,7 +571,8 @@ namespace PdfInspector.WinForms
             ((System.ComponentModel.ISupportInitialize)rightSplit).EndInit();
             rightSplit.ResumeLayout(false);
             tabs.ResumeLayout(false);
-            tabOutline.ResumeLayout(false);
+            tabStructure.ResumeLayout(false);
+            tabLayers.ResumeLayout(false);
             tabChildren.ResumeLayout(false);
             ResumeLayout(false);
             PerformLayout();
@@ -581,7 +610,7 @@ namespace PdfInspector.WinForms
         private PropertyGrid props;
         private TabControl tabs;
         private TabPage tabChildren;
-        private TabPage tabOutline;
+        private TabPage tabStructure;
         private ListBox lstChildren;
         private TreeView treeOutline;
         private TextBox tbPage;
@@ -596,5 +625,7 @@ namespace PdfInspector.WinForms
         private ToolStripMenuItem miPreloadAll;
         private ToolStripSeparator toolStripSeparator5;
         private ToolStripMenuItem miDecodeQRFromFile;
+        private TabPage tabLayers;
+        private TreeView treeLayers;
     }
 }

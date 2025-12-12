@@ -116,7 +116,7 @@ namespace PdfInspector.Core.Extraction
             // A. Texts -> Add to Global "TextBounds" Section
             if (textListener != null && textListener.TextSpans.Count > 0)
             {
-                Element textSection = GetOrCreateGlobalSystemSection(page.OwnerTemplate, "[System] Retrieved: TextBounds");
+                Element textSection = GetOrCreateGlobalSystemSection(page.OwnerTemplate!, "[System] Retrieved: TextBounds");
 
                 foreach (TextSpan? span in textListener.TextSpans.OrderByDescending(s => s.Rect.Top).ThenBy(s => s.Rect.Left))
                 {
@@ -146,16 +146,48 @@ namespace PdfInspector.Core.Extraction
 
                 if (processedShapes.Count > 0)
                 {
-                    Element shapeSection = GetOrCreateGlobalSystemSection(page.OwnerTemplate, "[System] Retrieved: Shapes");
-                    Element linesSection = GetOrCreateGlobalSystemSection(page.OwnerTemplate, "[System] Retrieved: Lines");
-                    Element closedAreasSection = GetOrCreateGlobalSystemSection(page.OwnerTemplate, "[System] Retrieved: Closed Areas");
+                    Element shapeSection = GetOrCreateGlobalSystemSection(page.OwnerTemplate!, "[System] Retrieved: Shapes");
+                    Element linesSection = GetOrCreateGlobalSystemSection(page.OwnerTemplate!, "[System] Retrieved: Lines");
+                    Element closedAreasSection = GetOrCreateGlobalSystemSection(page.OwnerTemplate!, "[System] Retrieved: Closed Areas");
+
+                    // 3. Counters for unique naming
+                    int lineHCount = 1;
+                    int lineVCount = 1;
+                    int rectCount = 1;
+                    int areaCount = 1;
 
                     foreach (CapturedShape shape in processedShapes)
                     {
+                        string baseName;
+                        int counter;
+                        switch (shape.Kind)
+                        {
+                            case ShapeKind.LineH:
+                                baseName = "H-Line";
+                                counter = lineHCount++;
+                                break;
+                            case ShapeKind.LineV:
+                                baseName = "V-Line";
+                                counter = lineVCount++;
+                                break;
+                            case ShapeKind.Rectangle:
+                                baseName = "Rectangle";
+                                counter = rectCount++;
+                                break;
+                            case ShapeKind.ClosedArea:
+                                baseName = "Closed Area";
+                                counter = areaCount++;
+                                break;
+                            default:
+                                baseName = "Shape";
+                                counter = 0;
+                                break;
+                        }
+
                         Element element = new()
                         {
                             Id = Guid.NewGuid().ToString("N"),
-                            Name = shape.Kind.ToString(),
+                            Name = baseName + (counter > 0 ? $" {counter}" : ""),
                             Type = shape.Kind switch
                             {
                                 ShapeKind.LineH => ElementType.HorizontalLine,
@@ -191,7 +223,7 @@ namespace PdfInspector.Core.Extraction
             // C. Barcodes -> Remain on the Page object (Metadata)
             if (imageListener != null && Options.DecodeBarcodes && imageListener.Images.Count > 0)
             {
-                ProcessBarcodesParallel(page, imageListener.Images);
+                ProcessBarcodesParallel(page, imageListener.ImagesWithBounds);
             }
         }
 
@@ -267,7 +299,7 @@ namespace PdfInspector.Core.Extraction
             }
         }
 
-        private void ProcessBarcodesParallel(TemplatePage page, List<Bitmap> images)
+        private void ProcessBarcodesParallelOld(TemplatePage page, List<Bitmap> images)
         {
             Parallel.ForEach(images, bitmap =>
             {
@@ -287,6 +319,72 @@ namespace PdfInspector.Core.Extraction
                 }
                 catch { /* Log/Ignore */ }
             });
+        }
+
+        private void ProcessBarcodesParallel(TemplatePage page, List<(Bitmap Image, PdfRect Rect)> imagesWithBounds)
+        {
+            // 1. Get/Create Global "Barcodes" Layer
+            Element barcodeSection;
+            lock (page.OwnerTemplate!)
+            {
+                barcodeSection = GetOrCreateGlobalSystemSection(page.OwnerTemplate!, "[System] Retrieved: Barcodes");
+            }
+
+            Parallel.ForEach(imagesWithBounds, item =>
+            {
+                try
+                {
+                    using (item.Image)
+                    {
+                        // Pass bounds to decoder if needed, or just associate later
+                        List<DecodedBarcode> found = DecodeBitmap(item.Image);
+
+                        if (found.Count > 0)
+                        {
+                            lock (page.OwnerTemplate) // Safety for List.Add
+                            {
+                                foreach (var code in found)
+                                {
+                                    // CONVERT TO ELEMENT
+                                    Element el = new()
+                                    {
+                                        Id = Guid.NewGuid().ToString("N"),
+                                        Name = $"{code.BarcodeType}: {MakeShortName(code.CapturedText)}",
+                                        Type = ElementType.Value, // Or add ElementType.Barcode
+                                        PageNumber = page.Page,
+
+                                        // Geometry from ImageCapture
+                                        Left = item.Rect.Left,
+                                        Top = item.Rect.Top,
+                                        Right = item.Rect.Right,
+                                        Bottom = item.Rect.Bottom,
+
+                                        BarcodeData = code,
+
+                                        // Store full data in Props or Tag
+                                        // We might need a "Data" property on Element for raw objects, 
+                                        // or just serialize it into the Props string.
+                                    };
+
+                                    // Add to Barcode Layer
+                                    AddElementToGlobalSection(el, barcodeSection);
+
+                                    // Also keep the raw record in page.Barcodes if you use it for export
+                                    page.Barcodes.Add(code);
+                                }
+                            }
+                        }
+                    }
+                }
+                catch { /* Log */ }
+            });
+        }
+
+        private static string MakeShortName(string? text)
+        {
+            if (string.IsNullOrWhiteSpace(text)) return "Value";
+            string t = text.Trim().Replace("\r", " ").Replace("\n", " ");
+            return t.Length <= 24 ? t : string.Concat(t.AsSpan(0, 24), "…");
         }
 
         private List<DecodedBarcode> DecodeBitmap(Bitmap bitmap)

@@ -185,10 +185,14 @@ namespace PdfInspector.Domain.Model
         // Props section
         [DisplayName("Props"), JsonPropertyName("props")]
         public ElementProps Props { get; set; } = new();
-/*
-        [JsonPropertyName("elements")]
-        public List<Element> Elements { get; set; } = [];
-*/
+
+        [Category("Data"), JsonPropertyName("barcodeData")]
+        public DecodedBarcode? BarcodeData { get; set; }
+
+        /*
+                [JsonPropertyName("elements")]
+                public List<Element> Elements { get; set; } = [];
+        */
         [JsonIgnore]
         public bool IsSystemContainer { get; set; } = false;
         public RetrievalKind? Retrieval { get; set; } // optional metadata
@@ -253,6 +257,8 @@ namespace PdfInspector.Domain.Model
     /// </summary>
     public record PayBySquareData
     {
+        [Category("Metadata"), DisplayName("Barcode Format")]
+        public string? Format { get; init; }
         public string? InvoiceID { get; init; }
         public string? NumberOfPayments { get; init; }
         public string? PaymentType { get; init; }
@@ -273,6 +279,8 @@ namespace PdfInspector.Domain.Model
     /// </summary>
     public record QrFakturaData
     {
+        [Category("Metadata"), DisplayName("Barcode Format")]
+        public string? Format { get; init; }
         /// <summary>
         /// Specification Identifier (e.g., "SID" for Czech, "SQF" for Slovak).
         /// </summary>
@@ -379,6 +387,8 @@ namespace PdfInspector.Domain.Model
     /// </summary>
     public record UpnQrData
     {
+        [Category("Metadata"), DisplayName("Barcode Format")]
+        public string? Format { get; init; }
         public string? PayerName { get; init; }
         public string? PayerAddress { get; init; }
         public string? PayerCity { get; init; }

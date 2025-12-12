@@ -366,7 +366,7 @@ namespace PdfInspector.Domain.Analysis
             r.Bottom = (float)Math.Round(r.Bottom,1);
         }
 
-        private static string MakeShortName(string? text)
+        public static string MakeShortName(string? text)
         {
             if (string.IsNullOrWhiteSpace(text)) return "Value";
             string t = text.Trim().Replace("\r", " ").Replace("\n", " ");
