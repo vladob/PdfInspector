@@ -1,9 +1,8 @@
-﻿using iText.Kernel.Pdf.Canvas.Parser;
+﻿using iText.Kernel.Geom; // For iText Vector/Line
+using iText.Kernel.Pdf.Canvas.Parser;
 using iText.Kernel.Pdf.Canvas.Parser.Data;
 using iText.Kernel.Pdf.Canvas.Parser.Listener;
 using PdfInspector.Domain.Model;
-using System.Collections.Generic;
-using iText.Kernel.Geom; // For iText Vector/Line
 
 namespace PdfInspector.Core.Parsing
 {

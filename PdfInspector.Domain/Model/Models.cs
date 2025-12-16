@@ -9,14 +9,6 @@ namespace PdfInspector.Domain.Model
 
     public record VectorRect(float Left, float Bottom, float Right, float Top, bool Filled, bool Stroked, int Page);
 
-    /*
-    public interface IPdfGeometryExtractor
-    {
-        IReadOnlyList<TextSpan> CaptureTextSpans(int? page = null);
-        IReadOnlyList<VectorRect> GetRectangles(int? page = null);
-    }
-    */
-
     /// <summary>
     /// Represents a raw chunk of text extracted from the PDF stream.
     /// </summary>
@@ -83,25 +75,6 @@ namespace PdfInspector.Domain.Model
         string FillColor    // e.g. "None" or "#FFFFFF"
     );
 
-    /*
-    public class PathShape
-    {
-        public int Page { get; init; }
-        public List<PathSegment> Segments { get; } = [];
-        //public PathStyle Style { get; init; } = new PathStyle(1f, true, false, [], 0f);
-        public PathStyle Style { get; init; } = new PathStyle(1f, "#000000", "None");
-    }
-    */
-    /*
-    public record DetectedRect(
-        int Page, 
-        float Left, 
-        float Top, 
-        float Right, 
-        float Bottom, 
-        float LineWidth
-    );
-    */
     public class Element
     {
         [JsonIgnore]
@@ -236,20 +209,6 @@ namespace PdfInspector.Domain.Model
 
         [Category("Anchors"), DisplayName("Below of"),TypeConverter(typeof(AnchorConverter)), JsonPropertyName("anchorBelowOfId")]
         public string? AnchorBelowOfId { get; set; }
-    }
-
-    public class NormalizedVLine(string id, double left, double right, double bottom, double top)
-    {
-        public string OriginalId { get; } = id;         //public double X { get; }
-        public double Left { get; } = left; public double Right { get; } = right; public double Bottom { get; } = bottom; public double Top { get; } = top;
-        public bool Used { get; set; } = false;
-    }
-
-    public class NormalizedHLine(string id, double top, double bottom, double left, double right)
-    {
-        public string OriginalId { get; } = id;         //public double Y { get; }
-        public double Top { get; } = top; public double Bottom { get; } = bottom; public double Left { get; } = left; public double Right { get; } = right;
-        public bool Used { get; set; } = false;
     }
 
     /// <summary>

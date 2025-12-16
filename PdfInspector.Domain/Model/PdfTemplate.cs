@@ -34,12 +34,7 @@ namespace PdfInspector.Domain.Model
         {
             Name = "Unnamed Template";
         }
-/*
-        public PdfTemplate(string name)
-        {
-            Name = name;
-        }
-*/
+
         public TemplatePage GetPage(int page)
         {
             if (!Pages.TryGetValue(page, out TemplatePage? templatePage))
@@ -64,13 +59,6 @@ namespace PdfInspector.Domain.Model
         {
             return Pages.Values.SelectMany(p => p.Elements).FirstOrDefault(r => r.Id == id);
         }
-        /*
-                public IEnumerable<Element> SystemSectionsForPage(int page)
-                    => ForPage(page).Where(e => e.IsSystemContainer);
-
-                public IEnumerable<Element> UserSectionsForPage(int page)
-                    => ForPage(page).Where(e => !e.IsSystemContainer);
-        */
     }
 
     public class TemplatePage

@@ -4,15 +4,9 @@ using iText.Kernel.Pdf;
 using iText.Kernel.Pdf.Canvas.Parser;
 using PdfInspector.Core.Analysis; // Ensure this namespace exists for PathShapeAnalyzer
 using PdfInspector.Core.Parsing;
-using PdfInspector.Domain;
 using PdfInspector.Domain.Model;
 using SkiaSharp;
-using System;
-using System.Collections.Generic;
 using System.Drawing;
-using System.IO;
-using System.Linq;
-using System.Threading.Tasks;
 using ZXingCpp;
 
 namespace PdfInspector.Core.Extraction
@@ -254,31 +248,6 @@ namespace PdfInspector.Core.Extraction
             globalSection.Children.Add(child);
         }
 
-        // --- HELPER: Create/Find System Section ---
-        private static Element GetOrCreateSystemSection(TemplatePage page, string sectionName)
-        {
-            // Look in the page's root elements
-            Element? existing = page.Elements.FirstOrDefault(e => e.Name == sectionName && e.Type == ElementType.Section);
-            if (existing != null) return existing;
-
-            Element section = new()
-            {
-                Id = Guid.NewGuid().ToString("N"),
-                Name = sectionName,
-                Type = ElementType.Section,
-                // Locked to full page
-                Left = 0,
-                Top = page.Height,
-                Right = page.Width,
-                Bottom = 0,
-                // Optional: Mark as locked/system in props
-            };
-
-            // Add to root of page
-            AddElementToPage(page, section, null);
-            return section;
-        }
-
         // --- HELPER: Hierarchical Addition ---
         private static void AddElementToPage(TemplatePage page, Element child, Element? parentSection)
         {
@@ -297,28 +266,6 @@ namespace PdfInspector.Core.Extraction
                 page.Elements.Add(child);
                 child.ParentId = null;
             }
-        }
-
-        private void ProcessBarcodesParallelOld(TemplatePage page, List<Bitmap> images)
-        {
-            Parallel.ForEach(images, bitmap =>
-            {
-                try
-                {
-                    using (bitmap)
-                    {
-                        List<DecodedBarcode> found = DecodeBitmap(bitmap);
-                        if (found.Count > 0)
-                        {
-                            lock (page.Barcodes)
-                            {
-                                page.Barcodes.AddRange(found);
-                            }
-                        }
-                    }
-                }
-                catch { /* Log/Ignore */ }
-            });
         }
 
         private void ProcessBarcodesParallel(TemplatePage page, List<(Bitmap Image, PdfRect Rect)> imagesWithBounds)

@@ -5,11 +5,8 @@ using iText.Kernel.Pdf.Canvas.Parser.Data;
 using iText.Kernel.Pdf.Canvas.Parser.Listener;
 using iText.Kernel.Pdf.Xobject;
 using PdfInspector.Domain.Model;
-using System;
-using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
-using System.IO;
 
 namespace PdfInspector.Core.Parsing
 {
@@ -88,7 +85,7 @@ namespace PdfInspector.Core.Parsing
             }
             catch (Exception ex)
             {
-                Debug.WriteLine($"Image capture failed: {ex.Message}");
+                //Debug.WriteLine($"Image capture failed: {ex.Message}");
             }
         }
 

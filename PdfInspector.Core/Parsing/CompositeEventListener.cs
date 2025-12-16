@@ -1,8 +1,6 @@
 ﻿using iText.Kernel.Pdf.Canvas.Parser;
 using iText.Kernel.Pdf.Canvas.Parser.Data;
 using iText.Kernel.Pdf.Canvas.Parser.Listener;
-using System.Collections.Generic;
-using System.Linq; // Needed for Contains
 
 namespace PdfInspector.Core.Parsing
 {

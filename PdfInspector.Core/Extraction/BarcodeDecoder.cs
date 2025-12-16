@@ -7,6 +7,9 @@ namespace PdfInspector.Core.Extraction
 {
     public static class BarcodeDecoder
     {
+        private static readonly string[] sourceArray = [ "SID", "Version", "ID", "DD", "AM", "MSG", "ON", "VS",
+                         "VII", "INI", "VIR", "INR", "DUZP", "DPPD", "DT",
+                         "TB0", "T0", "CC", "X-SW" ];
 
         public static DecodedBarcode ParseQrCodeData(string qrText)
         {
@@ -21,7 +24,7 @@ namespace PdfInspector.Core.Extraction
                     CapturedText = qrText,
                     Decoded = fakturaData
                 };
-                Console.WriteLine($"Successfully decoded QR Faktura. Invoice ID: {fakturaData.ID}");
+                //Console.WriteLine($"Successfully decoded QR Faktura. Invoice ID: {fakturaData.ID}");
             }
             // --- 2. Check for "bysquare" (Slovak) ---
             else if (qrText.StartsWith("000"))
@@ -36,11 +39,11 @@ namespace PdfInspector.Core.Extraction
                         CapturedText = qrText,
                         Decoded = payData
                     };
-                    Console.WriteLine($"Successfully decoded bysquare. IBAN: {payData.IBAN}");
+                    //Console.WriteLine($"Successfully decoded bysquare. IBAN: {payData.IBAN}");
                 }
                 catch (Exception ex)
                 {
-                    Console.WriteLine($"Failed to decode bysquare string: {ex.Message}");
+                    //Console.WriteLine($"Failed to decode bysquare string: {ex.Message}");
                     barcodeFound = new DecodedBarcode { BarcodeType = "PayBySquare (Error)", CapturedText = qrText, Decoded = null };
                 }
             }
@@ -55,7 +58,7 @@ namespace PdfInspector.Core.Extraction
                     CapturedText = qrText,
                     Decoded = upnData
                 };
-                Console.WriteLine($"Successfully decoded UPN QR. Payee: {upnData.PayeeName}");
+                //Console.WriteLine($"Successfully decoded UPN QR. Payee: {upnData.PayeeName}");
             }
             // --- 4. Fallback (Unknown) ---
             else
@@ -66,14 +69,10 @@ namespace PdfInspector.Core.Extraction
                     CapturedText = qrText,
                     Decoded = null
                 };
-                Console.WriteLine("QR code scanned, but format is not recognized.");
+                //Console.WriteLine("QR code scanned, but format is not recognized.");
             }
             return barcodeFound;
         }
-
-        private static readonly string[] sourceArray = [ "SID", "Version", "ID", "DD", "AM", "MSG", "ON", "VS",
-                         "VII", "INI", "VIR", "INR", "DUZP", "DPPD", "DT",
-                         "TB0", "T0", "CC", "X-SW" ];
 
         private static QrFakturaData DecodeQrFaktura(string qrText)
         {

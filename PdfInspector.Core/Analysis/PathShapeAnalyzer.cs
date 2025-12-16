@@ -1,6 +1,4 @@
-﻿using iText.Kernel.XMP.Options;
-using PdfInspector.Domain.Model;
-using System.Drawing;
+﻿using PdfInspector.Domain.Model;
 
 namespace PdfInspector.Core.Analysis
 {
@@ -168,75 +166,6 @@ namespace PdfInspector.Core.Analysis
             }
 
             return result;
-        }
-
-        /// <summary>
-        /// Attempts to find rectangular areas formed by intersections of Horizontal and Vertical lines.
-        /// </summary>
-        private static List<CapturedShape> FindClosedAreasFromLines(List<CapturedShape> shapes)
-        {
-            List<CapturedShape> areas = [];
-
-            List<CapturedShape> hLines = [.. shapes.Where(s => s.Kind == ShapeKind.LineH).OrderBy(s => s.Rect.Top)];
-            List<CapturedShape> vLines = [.. shapes.Where(s => s.Kind == ShapeKind.LineV).OrderBy(s => s.Rect.Left)];
-
-            // Simple Grid Detection Strategy:
-            // Iterate every pair of H lines and every pair of V lines to see if they form a box.
-            // Note: This is O(N^4) in worst case. Optimized by spatial checks.
-
-            // Limit checks to prevent performance degradation on complex drawings
-            if (hLines.Count > 100 || vLines.Count > 100) return areas;
-
-            for (int i = 0; i < hLines.Count; i++)
-            {
-                CapturedShape topH = hLines[i];
-                for (int j = i + 1; j < hLines.Count; j++)
-                {
-                    CapturedShape bottomH = hLines[j];
-
-                    // Optimization: Height sanity check (e.g., ignore if lines are too far apart or crossed)
-                    if (Math.Abs(topH.Rect.Top - bottomH.Rect.Top) < 2.0f) continue; // Same Y
-
-                    // Determine common X range
-                    float startX = Math.Max(topH.Rect.Left, bottomH.Rect.Left);
-                    float endX = Math.Min(topH.Rect.Right, bottomH.Rect.Right);
-
-                    if (startX >= endX) continue; // No overlap
-
-                    // Find V lines that close this band
-                    List<CapturedShape> closingV = [.. vLines.Where(v =>
-                        v.Rect.Left >= startX - 1 &&
-                        v.Rect.Left <= endX + 1 &&
-                        v.Rect.Top >= topH.Rect.Top - 1 && // V line must touch/cross top H
-                        v.Rect.Bottom <= bottomH.Rect.Top + 1 // V line must touch/cross bottom H
-                    ).OrderBy(v => v.Rect.Left)];
-
-                    // If we have at least 2 V lines closing the gap
-                    for (int k = 0; k < closingV.Count - 1; k++)
-                    {
-                        CapturedShape leftV = closingV[k];
-                        // Find the next V line that forms a logical cell
-                        // Usually the immediate next one
-                        CapturedShape rightV = closingV[k + 1];
-
-                        // Create the area
-                        PdfRect areaRect = new(leftV.Rect.Left, topH.Rect.Top, rightV.Rect.Right, bottomH.Rect.Bottom);
-
-                        // Check if this is a valid positive area
-                        if (areaRect.Width > 2 && areaRect.Height > 2)
-                        {
-                            areas.Add(new CapturedShape(
-                                ShapeKind.ClosedArea, // Or a specific "ClosedArea" kind if added to enum
-                                [], // No segments needed for reconstruction
-                                areaRect,
-                                new PathStyle(0, "None", "None") // Virtual shape
-                            ));
-                        }
-                    }
-                }
-            }
-
-            return areas;
         }
 
         private static List<CapturedShape> FindClosedAreas(List<CapturedShape> shapes, ExtractionOptions options)

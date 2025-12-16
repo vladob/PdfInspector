@@ -1,6 +1,5 @@
 ﻿using PdfInspector.Core.Extraction;
 using PdfInspector.Domain;
-using PdfInspector.Domain.Analysis;
 using PdfInspector.Domain.Model;
 using PdfiumViewer;
 using System.Data;
@@ -260,12 +259,6 @@ namespace PdfInspector.WinForms
         private void OnNumericZoomPct_ValueChanged(object sender, EventArgs e)
         {
             UpdateZoomUi();
-            /*
-                        renderer.Zoom = (double)numericZoomPct.Value / 100.0;
-                        //renderer.Invalidate();
-                        overlay.Bounds = renderer.DisplayRectangle;
-                        overlay.Invalidate();
-            */
         }
 
         private void CloseApp(object sender, EventArgs e)
@@ -375,24 +368,6 @@ namespace PdfInspector.WinForms
                 }
             }
             lstChildren.EndUpdate();
-        }
-
-        private void SelectItemInListOld(Element r)
-        {
-            // Ensure we’re in Elements mode so dimming/selection behaves as intended
-            if (!rbElements.Checked)
-            {
-                rbElements.Checked = true; // triggers SetMode(Elements) via handler
-            }
-
-            // Select on canvas and (if element) activate its parent section
-            //overlay.SelectById(r.Id, ensureActiveSectionForElements: true);
-            overlay.SelectElement(r);
-
-            // Update property grid and section picker UI
-            props.SelectedObject = r;
-            //RefreshSectionPicker();   // reflects possibly changed ActiveSection
-            overlay.Invalidate();
         }
 
         private void SelectItemInList(Element r)
@@ -618,18 +593,6 @@ namespace PdfInspector.WinForms
             return -1;
         }
 
-/*
-        private bool SelectChild(Func<Element, bool> match, bool ensureVisible = true)
-        {
-            int i = FindChildIndex(match);
-            if (i >= 0)
-            {
-                lastselectedChiledrenIndex = i;
-                lstChildren.SelectedIndex = i;
-            }
-            return true;
-        }
-*/
         private void AtAfterSelect(object sender, TreeViewEventArgs e)
         {
             if (e.Node?.Tag == null)
@@ -651,49 +614,6 @@ namespace PdfInspector.WinForms
             {
                 // Just show the object directly in the PropertyGrid
                 props.SelectedObject = tag;
-            }
-        }
-
-        private void TreeOutline_KeyDownOld(object? sender, KeyEventArgs e)
-        {
-            if (e.KeyCode == Keys.Delete)
-            {
-                TreeNode node = treeOutline.SelectedNode;
-                if (node?.Tag is Element re)
-                {
-                    // Remove from the underlying page list shown by the overlay
-                    // Replace `overlay` with your OverlayControl instance name:
-                    /*
-                                        List<Element> pageList = overlay.GetAllOnCurrentPage();
-                                        pageList.RemoveAll(r => r.Id == re.Id);
-                    */
-                    // If you want cascading delete for a section, also:
-                    // pageList.RemoveAll(r => r.ParentId == re.Id);
-
-                    // Update UI: remove node, clear props, and repaint overlay
-
-                    // Find the list that contains this element
-                    TemplatePage page = template.GetPage(renderer.Page + 1);
-
-                    if (string.IsNullOrEmpty(re.ParentId))
-                    {
-                        // It's a root element
-                        page.Elements.Remove(re);
-                    }
-                    else
-                    {
-                        // It's a child, find the parent
-                        Element? parent = GetAllElementsOnCurrentPage().FirstOrDefault(e => e.Id == re.ParentId);
-                        parent?.Children.Remove(re);
-                    }
-
-                    node.Remove();
-                    props.SelectedObject = null;
-                    overlay.Invalidate();
-                }
-
-                e.Handled = true;          // mark handled
-                e.SuppressKeyPress = true; // prevent the system beep
             }
         }
 
@@ -777,60 +697,6 @@ namespace PdfInspector.WinForms
                     MessageBox.Show("Extraction Complete!");
                 }
                 else
-                    /*
-                                    if (sender == miPreloadAll)
-                                    {
-                                        Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
-                                        int textsCount = 0;
-                                        int shapesCount = 0;
-                                        int barcodesCount = 0;
-                                        int consolidatedLinesCount = 0;
-                                        int rectanglesFound = 0;
-
-                                        using (IText7Extractor text7Extractor = new(currentPdfPath))
-                                        {
-                                            System.Xml.Linq.XDocument? isdoc = text7Extractor.GetEmbeddedIsdoc();
-                                            template.AcroFormFields = text7Extractor.GetAcroFormFields();
-                                            for (int page = 1; page <= text7Extractor.pdf.GetNumberOfPages(); page++)
-                                            {
-                                                IReadOnlyList<TextSpan> spans = text7Extractor.CaptureTextSpans(page);
-                                                //Debug.WriteLine($"CaptureTextSpans page {page}: {watch.ElapsedMilliseconds} ms");
-
-                                                finder.GetTexts((List<TextSpan>)spans, page);
-                                                //Debug.WriteLine($"GetTexts page {page}: {watch.ElapsedMilliseconds} ms");
-                                                textsCount += spans.Count;
-
-                                                //List<CapturedShape> shapes = VectorExtractor.CaptureShapes(currentPdfPath, page);
-                                                //Debug.WriteLine($"CaptureShapes page {page}: {watch.ElapsedMilliseconds} ms");
-
-                                                //finder.GetShapes(shapes, page);
-                                                //Debug.WriteLine($"GetShapes page {page}: {watch.ElapsedMilliseconds} ms");
-                                                //shapesCount += shapes.Count;
-
-                                                text7Extractor.ExtractAllBarcodesFromPage(template, page);
-                                                //Debug.WriteLine($"ExtractAllBarcodesFromPage page {page}: {watch.ElapsedMilliseconds} ms");
-                                                barcodesCount += template.GetPage(page).Barcodes.Count;
-
-                                                consolidatedLinesCount += finder.ConsolidateLines(page);
-                                                //Debug.WriteLine($"ConsolidateLines page {page}: {watch.ElapsedMilliseconds} ms");
-
-                                                rectanglesFound += finder.FindRectangles(page);
-                                                //Debug.WriteLine($"FindRectangles page {page}: {watch.ElapsedMilliseconds} ms");
-
-                                            }
-                                        }
-
-                                        watch.Stop();
-                                        //Debug.WriteLine($"Finished: {watch.ElapsedMilliseconds} ms");
-                                        long elapsedMs = watch.ElapsedMilliseconds;
-                                        message += $"Texts found: {textsCount}" + System.Environment.NewLine;
-                                        message += $"Shapes found: {shapesCount}" + System.Environment.NewLine;
-                                        message += $"Barcodes found: {barcodesCount}" + System.Environment.NewLine;
-                                        message += $"Consolidated lines created: {consolidatedLinesCount}" + System.Environment.NewLine;
-                                        message += $"Closed areas found: {rectanglesFound}" + System.Environment.NewLine ;
-                                        message += $"Execution time {elapsedMs} ms";
-                                    }
-                    */
                     RebuildOutlineTree(null, true);
                 overlay.Invalidate();
             }
