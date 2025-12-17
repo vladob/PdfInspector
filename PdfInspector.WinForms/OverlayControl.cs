@@ -1,4 +1,5 @@
-﻿using PdfInspector.Domain.Model;
+﻿using iText.Layout.Renderer;
+using PdfInspector.Domain.Model;
 using PdfiumViewer;
 using System.Data;
 using System.Diagnostics;
@@ -51,6 +52,19 @@ namespace PdfInspector.WinForms
         public int displY = 0;
         public int deltaY = 16;
 
+        public float constZoomX = 0.0f;
+        public float coefZoomX = 0.0f;
+        public float constZoomY = 0.0f;
+        public float coefZoomY = 0.0f;
+        public int pageGapConst = 15;
+
+
+
+
+        public double pagegap = 14; // 80$, 90%
+
+        public List<debugElement>  debugEl = new List<debugElement>();
+
         public OverlayControl(PdfRenderer renderer)
         {
             _renderer = renderer;
@@ -83,6 +97,61 @@ namespace PdfInspector.WinForms
             Invalidate();
         }
 
+        public void SetZoom()
+        {
+            if (_renderer.ZoomMode == PdfViewerZoomMode.FitHeight) { 
+                switch (Math.Round(_renderer.Zoom*10)) {
+                    case 2: pagegap = 16; break;
+                    case 3: pagegap = 15; break;
+                    case 4: pagegap = 15; break;
+                    case 5: pagegap = 15; break;
+                    case 6: pagegap = 15; break;
+                    case 7: pagegap = 15; break;
+                    case 8: pagegap = 14; break;
+                    case 9: pagegap = 14; break;
+                    case 10: pagegap = 15; break;
+                    case 11: pagegap = 15; break;
+                    case 12: pagegap = 15; break;
+                    case 13: pagegap = 15; break;
+                    case 14: pagegap = 14; break;
+                    case 15: pagegap = 14; break;
+                    case 16: pagegap = 14; break;
+                    case 17: pagegap = 14; break;
+                    case 18: pagegap = 15; break;
+                    case 19: pagegap = 14; break;
+                    case 20: pagegap = 14; break;
+                }
+            }
+            else if (_renderer.ZoomMode == PdfViewerZoomMode.FitWidth)
+            {
+                switch (Math.Round(_renderer.Zoom * 10))
+                {
+                    case 2: pagegap = 15; break;
+                    case 3: pagegap = 15; break;
+                    case 4: pagegap = 15; break;
+                    case 5: pagegap = 15; break;
+                    case 6: pagegap = 14; break;
+                    case 7: pagegap = 15; break;
+                    case 8: pagegap = 14; break;
+                    case 9: pagegap = 14; break;
+                    case 10: pagegap = 15; break;
+                    case 11: pagegap = 15; break;
+                    case 12: pagegap = 15; break;
+                    case 13: pagegap = 15; break;
+                    case 14: pagegap = 14; break;
+                    case 15: pagegap = 14; break;
+                    case 16: pagegap = 14; break;
+                    case 17: pagegap = 14; break;
+                    case 18: pagegap = 15; break;
+                    case 19: pagegap = 14; break;
+                    case 20: pagegap = 14; break;
+                }
+            }
+
+            Invalidate();
+            return;
+        }
+
         // --- CORE LOGIC: What are we looking at? ---
         private IEnumerable<Element> GetEntitiesForProcessing()
         {
@@ -99,8 +168,8 @@ namespace PdfInspector.WinForms
             {
                 // "SELECT * FROM Children WHERE Page = Current AND Visible = TRUE"
                 // We know the parent is visible, so we just check the child's own flag.
-                result.AddRange(layer.Children
-                    .Where(c => c.PageNumber == currentPage && c.Visible));
+                //result.AddRange(layer.Children.Where(c => c.PageNumber == currentPage && c.Visible));
+                result.AddRange(layer.Children.Where(c => c.Visible));
             }
 
             // --- QUERY 2: User Structure (Page Level) ---
@@ -112,27 +181,31 @@ namespace PdfInspector.WinForms
             // But since you mentioned User Sections might span pages (conceptually), 
             // strictly speaking, the Element model puts them on a specific page.
 
-            void CollectVisibleUserNodes(IEnumerable<Element> nodes)
-            {
-                foreach (var node in nodes)
-                {
-                    if (!node.Visible) continue; // Stop if this branch is hidden
 
-                    // Add the container itself (so we can see the border of the section)
-                    result.Add(node);
 
-                    // Drill down
-                    if (node.Children.Count > 0)
-                    {
-                        CollectVisibleUserNodes(node.Children);
-                    }
-                }
-            }
-
-            CollectVisibleUserNodes(pageData.Elements);
+            //CollectVisibleUserNodes(pageData.Elements);
 
             return result;
         }
+
+        /*
+        void CollectVisibleUserNodes(IEnumerable<Element> nodes)
+        {
+            foreach (var node in nodes)
+            {
+                if (!node.Visible) continue; // Stop if this branch is hidden
+
+                // Add the container itself (so we can see the border of the section)
+                result.Add(node);
+
+                // Drill down
+                if (node.Children.Count > 0)
+                {
+                    CollectVisibleUserNodes(node.Children);
+                }
+            }
+        }
+        */
 
         public void SetHiddenElements(HashSet<string> hiddenIds)
         {
@@ -154,9 +227,18 @@ namespace PdfInspector.WinForms
             DrawContextLayer(g);
 
             // 2. Draw Active Items
-            //            IEnumerable<Element> DebugEntities = GetEntitiesForProcessing();
+            IEnumerable<Element> DebugEntities = GetEntitiesForProcessing();
 
+            Rectangle pb = GetPageBoundsOnScreen(0);
+            SizeF pageSize = _renderer.Document!.PageSizes[0];
 
+            constZoomY = (float)(_renderer.DisplayRectangle.Height-(_renderer.Document.PageCount+0.5)* pageGapConst);
+            coefZoomY = pb.Height / pageSize.Height;
+
+            constZoomX = (float)(pb.Left);
+            coefZoomX = pb.Width / pageSize.Width;
+
+            debugEl.Clear(); 
             foreach (Element el in GetEntitiesForProcessing())
             {
                 bool isSelected = _selectionIds.Contains(el.Id);
@@ -569,10 +651,10 @@ namespace PdfInspector.WinForms
 
         // --- COORDINATE MATH ---
 
-        private Rectangle GetPageBoundsOnScreen()
+        private Rectangle GetPageBoundsOnScreen(int pageIndex)
         {
 
-            SizeF pageSize = _renderer.Document!.PageSizes[_renderer.Page];
+            SizeF pageSize = _renderer.Document!.PageSizes[pageIndex];
             SizeF clientSize = _renderer.ClientSize;
 
             double scale = _renderer.ZoomMode switch
@@ -597,7 +679,8 @@ namespace PdfInspector.WinForms
             // Vertical: TOP-ALIGN to match PdfRenderer behavior when page is shorter than viewport.
             // (This fixes the visual mismatch you saw when zoom < 100% in FitWidth.)
 
-            double offsetY = (int)7.5 + ((renderH + deltaY) * _renderer.Page);
+//            double offsetY = (int)7.5 + ((renderH + deltaY) * _renderer.Page);
+            double offsetY = (int)7.5;
 
             if (lastZoom != _renderer.Zoom)
             {
@@ -610,7 +693,7 @@ namespace PdfInspector.WinForms
 
         private PointF ScreenToPdf(Point pt)
         {
-            Rectangle pb = GetPageBoundsOnScreen();
+            Rectangle pb = GetPageBoundsOnScreen(_renderer.Page);
             SizeF pageSize = _renderer.Document!.PageSizes[_renderer.Page];
 
             // 1. Normalize (0.0 to 1.0)
@@ -626,19 +709,60 @@ namespace PdfInspector.WinForms
             return new PointF(pdfX, pdfY);
         }
 
-        private Rectangle PdfToScreen(Element r)
+        private Rectangle PdfToScreenOld(Element r)
         {
-            Rectangle pb = GetPageBoundsOnScreen(); // This now returns the corrected rectangle
-            SizeF pageSize = _renderer.Document!.PageSizes[r.PageNumber - 1];
+            Rectangle pb = GetPageBoundsOnScreen(0); 
+            SizeF pageSize = _renderer.Document!.PageSizes[0];
+
+            //Double Yoffset = (r.PageNumber - 1) * 842;
 
             Rectangle ret = Rectangle.FromLTRB(
                 (int)Math.Round((pb.Left + (r.Left / pageSize.Width) * pb.Width)),
-                (int)Math.Round((pb.Top + (1 - (r.Top / pageSize.Height)) * pb.Height + (r.PageNumber - 1) * pb.Height)),
+//                (int)Math.Round((pb.Top + (1 - (r.Top / pageSize.Height)) * pb.Height + (r.PageNumber - 1) * (pb.Height + pagegap))),
+//                (int)Math.Round((pb.Top + (1 - (r.Top / pageSize.Height)) * pb.Height)),
+                (int)Math.Round(constZoomY - coefZoomY * r.AbsoluteTop + pageGapConst * r.PageNumber),
                 (int)Math.Round((pb.Left + (r.Right / pageSize.Width) * pb.Width)),
-                (int)Math.Round((pb.Top + (1 - (r.Bottom / pageSize.Height)) * pb.Height + (r.PageNumber - 1) * pb.Height))
+//                (int)Math.Round((pb.Top + (1 - (r.Bottom / pageSize.Height)) * pb.Height + (r.PageNumber - 1) * (pb.Height + pagegap)))
+//                (int)Math.Round((pb.Top + (1 - (r.Bottom / pageSize.Height)) * pb.Height))
+                (int)Math.Round(constZoomY - coefZoomY * (r.AbsoluteTop-r.Height) + pageGapConst * r.PageNumber)
+            );
+
+            debugEl.Add(new debugElement
+            {
+                name = r.Name,
+                pdfLeft = r.Left,
+                pdfTop = r.Top,
+                pdfWidth = r.Width,
+                pdfHeight = r.Height,
+                pageNumber = r.PageNumber,
+                screenLeft = ret.Left,
+                screenTop = ret.Top,
+                screenWidth = ret.Width,
+                screenHeight = ret.Height,
+                myTop = (float) constZoomY - coefZoomY*r.AbsoluteTop+pageGapConst*r.PageNumber,
+                correctTop = ((float)(pb.Top + (1 - (r.Top / pageSize.Height)) * pb.Height + (r.PageNumber - 1) * (pb.Height + pagegap))),
+                absoluteTop = r.AbsoluteTop
+
+            });
+
+            int TempTop1 = (int)Math.Round((pb.Top + (1 - (r.Top / pageSize.Height)) * pb.Height + (r.PageNumber - 1) * (pb.Height + pagegap)));
+            int TempTop2 = (int)Math.Round(12918-(r.AbsoluteTop/pageSize.Height*pb.Height));
+
+
+            return ret;
+        }
+
+        private Rectangle PdfToScreen(Element r)
+        {
+            Rectangle ret = Rectangle.FromLTRB(
+                (int)Math.Round(constZoomX + r.Left * coefZoomX),
+                (int)Math.Round(constZoomY - coefZoomY * r.AbsoluteTop + pageGapConst * r.PageNumber),
+                (int)Math.Round(constZoomX + r.Right * coefZoomX),
+                (int)Math.Round(constZoomY - coefZoomY * (r.AbsoluteTop - r.Height) + pageGapConst * r.PageNumber)
             );
             return ret;
         }
+
 
         private PointF CalculatePdfDelta(Point startScreen, Point currentScreen)
         {

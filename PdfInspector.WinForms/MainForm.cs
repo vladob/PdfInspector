@@ -321,6 +321,7 @@ namespace PdfInspector.WinForms
             {
                 renderer.Zoom = (double)numericZoomPct.Value / 100.0;
                 overlay.Bounds = renderer.DisplayRectangle;
+                overlay.SetZoom();
                 overlay.Invalidate();
             }
         }

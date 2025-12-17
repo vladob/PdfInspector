@@ -93,6 +93,7 @@ namespace PdfInspector.Domain.Model
 
         [Category("Location / size"), JsonPropertyName("bottom")] public float Bottom { get; set; }
 
+        [JsonIgnore] public float AbsoluteTop { get; set; }
 
         [Category("Location / size"), JsonPropertyName("baseline")]
         public float? Baseline { get; set; }
@@ -423,5 +424,22 @@ namespace PdfInspector.Domain.Model
         public int PointHash = 0;
         public float PointX = 0;
         public float PointY = 0;
+    }
+
+    public record debugElement
+    {
+        public string name = "";
+        public double pdfLeft = 0;
+        public double pdfTop = 0;
+        public double pdfWidth = 0;
+        public double pdfHeight = 0;
+        public int pageNumber = 0;
+        public int screenLeft = 0;
+        public int screenTop = 0;
+        public int screenWidth = 0;
+        public int screenHeight = 0;
+        public float myTop = 0;
+        public float correctTop = 0;
+        public float absoluteTop = 0;
     }
 }

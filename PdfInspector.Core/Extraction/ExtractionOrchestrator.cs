@@ -6,6 +6,7 @@ using PdfInspector.Core.Analysis; // Ensure this namespace exists for PathShapeA
 using PdfInspector.Core.Parsing;
 using PdfInspector.Domain.Model;
 using SkiaSharp;
+using System;
 using System.Drawing;
 using ZXingCpp;
 
@@ -16,6 +17,7 @@ namespace PdfInspector.Core.Extraction
         private readonly string _pdfPath;
         private readonly PdfDocument _pdfDocument;
         private readonly PdfReader _pdfReader;
+        //private float pageGap = 23.1f;
 
         private readonly BarcodeReader _zxingReader = new()
         {
@@ -51,7 +53,19 @@ namespace PdfInspector.Core.Extraction
                 ExtractAcroFormFields(template);
             }
 
-            // 2. Page Loop
+            // 2. Set page offsets if needed
+            float cumulativeOffset = 0;
+            for (int i = end; i >= start; i--)
+            {
+                iText.Kernel.Geom.Rectangle pageSize = _pdfDocument.GetPage(i).GetPageSize();
+                TemplatePage page = template.GetPage(i);
+                page.Width = pageSize.GetWidth();
+                page.Height = pageSize.GetHeight();
+                page.VerticalOffset = cumulativeOffset;
+                cumulativeOffset += (page.Height);
+            }
+
+            // 3. Page Loop
             for (int i = start; i <= end; i++)
             {
                 // Ensure the page exists and has the Owner link set
@@ -59,15 +73,20 @@ namespace PdfInspector.Core.Extraction
                 ProcessPage(page, i);
             }
 
+
+
             return template;
         }
 
         private void ProcessPage(TemplatePage page, int pageNumber)
         {
+            
             PdfPage pdfPage = _pdfDocument.GetPage(pageNumber);
+            /*
             iText.Kernel.Geom.Rectangle pageSize = pdfPage.GetPageSize();
             page.Width = pageSize.GetWidth();
             page.Height = pageSize.GetHeight();
+            */
 
             // --- 1. Setup Listeners ---
             CompositeEventListener composite = new();
@@ -124,7 +143,8 @@ namespace PdfInspector.Core.Extraction
                         Right = span.Rect.Right,
                         Bottom = span.Rect.Bottom,
                         Baseline = span.Baseline,
-                        PageNumber = pageNumber // CRITICAL
+                        PageNumber = pageNumber,
+                        AbsoluteTop = span.Rect.Top + page.VerticalOffset
                     };
 
                     AddElementToGlobalSection(element, textSection);
@@ -194,7 +214,8 @@ namespace PdfInspector.Core.Extraction
                             Top = shape.Rect.Top,
                             Right = shape.Rect.Right,
                             Bottom = shape.Rect.Bottom,
-                            PageNumber = pageNumber // CRITICAL
+                            PageNumber = pageNumber,
+                            AbsoluteTop = shape.Rect.Top + page.VerticalOffset
                         };
 
                         // Route to correct global section
@@ -305,6 +326,7 @@ namespace PdfInspector.Core.Extraction
                                         Top = item.Rect.Top,
                                         Right = item.Rect.Right,
                                         Bottom = item.Rect.Bottom,
+                                        AbsoluteTop = item.Rect.Top + page.VerticalOffset,
 
                                         BarcodeData = code,
 

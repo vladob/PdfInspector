@@ -72,6 +72,12 @@ namespace PdfInspector.Domain.Model
         [JsonPropertyName("height")]
         public float Height { get; set; }
 
+        [JsonPropertyName("elements")]
+        public List<Element> Elements { get; set; } = [];
+
+        [JsonPropertyName("barcodes")]
+        public List<DecodedBarcode> Barcodes { get; set; } = [];
+
         [JsonIgnore]
         public SizeF Size
         {
@@ -83,11 +89,8 @@ namespace PdfInspector.Domain.Model
             }
         }
 
-        [JsonPropertyName("elements")]
-        public List<Element> Elements { get; set; } = [];
-
-        [JsonPropertyName("barcodes")]
-        public List<DecodedBarcode> Barcodes { get; set; } = [];
+        [JsonIgnore]
+        public float VerticalOffset { get; set; }
 
         [JsonIgnore]
         public PdfTemplate? OwnerTemplate { get; set; }
