@@ -58,10 +58,9 @@ namespace PdfInspector.WinForms
         public float coefZoomY = 0.0f;
         public int pageGapConst = 15;
 
-
-
-
         public double pagegap = 14; // 80$, 90%
+        public int scrDeltaY = 15;
+        public int pdfDeltaY = 0;
 
         public List<debugElement>  debugEl = new List<debugElement>();
 
@@ -99,6 +98,10 @@ namespace PdfInspector.WinForms
 
         public void SetZoom()
         {
+            if (_renderer.Document == null) return;
+
+            var pointFromPdf = _renderer.PointFromPdf(new PdfPoint(0,new PointF(0,0)));
+
             if (_renderer.ZoomMode == PdfViewerZoomMode.FitHeight) { 
                 switch (Math.Round(_renderer.Zoom*10)) {
                     case 2: pagegap = 16; break;
@@ -150,6 +153,21 @@ namespace PdfInspector.WinForms
 
             Invalidate();
             return;
+        }
+
+
+        private IEnumerable<Element> GetEntitiesForProcessing(int page)
+        {
+            if (_renderer.Document == null) return [];
+            List<Element> result = [];
+
+            var visibleLayers = _template.SystemElements.Where(layer => layer.Visible);
+
+            foreach (var layer in visibleLayers)
+            {
+                result.AddRange(layer.Children.Where(c => c.Visible && c.PageNumber == page));
+            }
+            return result;
         }
 
         // --- CORE LOGIC: What are we looking at? ---
@@ -238,11 +256,79 @@ namespace PdfInspector.WinForms
             constZoomX = (float)(pb.Left);
             coefZoomX = pb.Width / pageSize.Width;
 
+            Rectangle pageScreen = _renderer.GetOuterBounds(0);
+
+
+
+
+            //RectangleF rectF = new RectangleF(new PointF(0, 0), new SizeF(pageSize.Width, pageSize.Height));
+            //PdfRectangle pdfRectangle = new PdfRectangle(0, rectF);
+            //Rectangle rectangleS = _renderer.BoundsFromPdf(pdfRectangle);
+
+            //constZoomY = rectangleS.Height - rectangleS.Y;
+            //coefZoomY = rectangleS.Height / (pdfRectangle.Bounds.Height);
+
+            //constZoomX = rectangleS.X;
+            //coefZoomX = rectangleS.Width / pdfRectangle.Bounds.Width;
+
+            Rectangle clientRectangle = _renderer.ClientRectangle;
+
+            for (int i = 0; i < _renderer.Document.PageCount; i++)
+            {
+                Rectangle pageRectangle = PageScreenCoordinates(i);
+                if ( pageRectangle.Y < clientRectangle.Height )
+                {
+
+                    PdfRectangle pdfRectangle = new PdfRectangle(i, new RectangleF(new PointF(0, 0), new SizeF(pageSize.Width, pageSize.Height)));
+
+                    constZoomY = pageRectangle.Height - pageRectangle.Y;
+                    coefZoomY = pageRectangle.Height / (pdfRectangle.Bounds.Height);
+
+                    constZoomX = pageRectangle.X;
+                    coefZoomX = pageRectangle.Width / pdfRectangle.Bounds.Width;
+
+                    IEnumerable<Element> elements = GetEntitiesForProcessing(i+1);
+                    foreach (Element el in elements)
+                    {
+                        bool isSelected = _selectionIds.Contains(el.Id);
+                        Rectangle screenRect = PdfToScreen(el);
+
+
+
+                        // Determine Color
+                        Color primary = Mode == EditorMode.Sections ? _colSection : _colElement;
+                        if (el.IsSystemContainer) primary = _colSystem;
+
+                        // Draw Fill
+                        using (SolidBrush brush = new(Color.FromArgb(isSelected ? 60 : 20, primary)))
+                        {
+                            g.FillRectangle(brush, screenRect);
+                        }
+
+                        // Draw Border
+                        using (Pen pen = new(primary, isSelected ? 2 : 1))
+                        {
+                            if (el.IsSystemContainer) pen.DashStyle = DashStyle.Dot;
+                            g.DrawRectangle(pen, screenRect);
+                        }
+
+                        // Draw Handles if single selected
+                        if (isSelected && _selectionIds.Count == 1)
+                        {
+                            DrawHandles(g, screenRect);
+                        }
+                    }
+                }
+            }
+
             debugEl.Clear(); 
+/*
             foreach (Element el in GetEntitiesForProcessing())
             {
                 bool isSelected = _selectionIds.Contains(el.Id);
                 Rectangle screenRect = PdfToScreen(el);
+
+
 
                 // Determine Color
                 Color primary = Mode == EditorMode.Sections ? _colSection : _colElement;
@@ -267,7 +353,15 @@ namespace PdfInspector.WinForms
                     DrawHandles(g, screenRect);
                 }
             }
+*/
         }
+
+        private Rectangle PageScreenCoordinates(int pageIndex)
+        {
+            SizeF pagesize = _renderer.Document!.PageSizes[pageIndex];
+            return _renderer.BoundsFromPdf(new PdfRectangle(pageIndex, new RectangleF(new PointF(0, 0), new SizeF(pagesize.Width, pagesize.Height))));
+        }
+
 
         private void DrawContextLayer(Graphics g)
         {
@@ -754,15 +848,63 @@ namespace PdfInspector.WinForms
 
         private Rectangle PdfToScreen(Element r)
         {
-            Rectangle ret = Rectangle.FromLTRB(
+            /*
+                        var pointFromPdf1 = _renderer.PointFromPdf(new PdfPoint(r.PageNumber - 1, new PointF(r.Left, r.Top)));
+                        var pointFromPdf2 = _renderer.PointFromPdf(new PdfPoint(r.PageNumber - 1, new PointF(r.Right, r.Bottom)));
+
+                        Rectangle ret1 = Rectangle.FromLTRB(
+                            (int)pointFromPdf1.X,
+                            (int)pointFromPdf1.Y,
+                            (int)pointFromPdf2.X,
+                            (int)pointFromPdf2.Y
+                        );
+            */
+
+
+            //PdfRectangle pdfRect = new PdfRectangle(r.PageNumber - 1, new RectangleF(new PointF(r.Left, r.Top), new SizeF(r.Width, r.Height))); 
+
+            //Rectangle rectangleS = _renderer.BoundsFromPdf(pdfRect);
+
+            /*
+                        PdfRectangle pdfRectangleOut = _renderer.BoundsToPdf(rectangleS);
+
+                        Rectangle pageScreen = _renderer.GetOuterBounds(r.PageNumber - 1);
+
+                        //int screenDPI = _renderer.LogicalToDeviceUnits(_renderer.Document.Dpi);
+
+            //            _renderer.PointToScreen(pdfPoint1);
+
+            //            _renderer.PointToClient(new PointF(0, 0));
+
+
+                        Point scrPoint1 = _renderer.PointFromPdf(pdfPoint1);
+                        PdfPoint backToPdf1 = _renderer.PointToPdf(scrPoint1);
+
+                        //PdfRectangle pdfRect = _renderer.RectangleToClient(rectangleS);
+
+                        //_renderer.RectangleToScreen(new Rectangle(0, 0, 100, 100));
+            */
+            /*
+                        Rectangle ret = Rectangle.FromLTRB(
+                            (int)Math.Round(constZoomX + r.Left * coefZoomX),
+            //                (int)Math.Round(constZoomY - coefZoomY * r.AbsoluteTop + pageGapConst * r.PageNumber),
+            //                (int)Math.Round(constZoomY - coefZoomY * r.Top),
+                            (int)Math.Round(constZoomY - coefZoomY * (r.Top - _renderer.DisplayRectangle.Y)),
+                            (int)Math.Round(constZoomX + r.Right * coefZoomX),
+            //                (int)Math.Round(constZoomY - coefZoomY * (r.AbsoluteTop - r.Height) + pageGapConst * r.PageNumber)
+            //                (int)Math.Round(constZoomY - coefZoomY * r.Bottom)
+                            (int)Math.Round(constZoomY - coefZoomY * (r.Bottom - _renderer.DisplayRectangle.Y))
+                        );
+            */
+            Rectangle ret = new Rectangle(
                 (int)Math.Round(constZoomX + r.Left * coefZoomX),
-                (int)Math.Round(constZoomY - coefZoomY * r.AbsoluteTop + pageGapConst * r.PageNumber),
-                (int)Math.Round(constZoomX + r.Right * coefZoomX),
-                (int)Math.Round(constZoomY - coefZoomY * (r.AbsoluteTop - r.Height) + pageGapConst * r.PageNumber)
+                (int)Math.Round(constZoomY + scrDeltaY + _renderer.DisplayRectangle.Y - coefZoomY * (r.Top + pdfDeltaY)),
+                (int)Math.Round(r.Width * coefZoomX),
+                (int)Math.Round(r.Height * coefZoomY)
             );
+
             return ret;
         }
-
 
         private PointF CalculatePdfDelta(Point startScreen, Point currentScreen)
         {

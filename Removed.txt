@@ -1,0 +1,11 @@
+PdfInspector.Core.Analysis.PathShapeAnalyzer
+private static List<CapturedShape> FindClosedAreasFromLines(List<CapturedShape> shapes)
+
+PdfInspector.Core.Extraction.ExtractionOrchestrator
+private static Element GetOrCreateSystemSection(TemplatePage page, string sectionName)
+
+PdfInspector.Domain.Analysis.ItemsCollector
+public string GetShapes(List<CapturedShape> shapes, int pageNumber)
+public int ConsolidateLines(int pageNumber)
+public int FindRectangles(int pageNumber)
+public string GetTexts(List<TextSpan> spans)

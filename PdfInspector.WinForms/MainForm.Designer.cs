@@ -66,6 +66,8 @@ namespace PdfInspector.WinForms
             numericZoomPct = new NumericUpDown();
             lblTheme = new Label();
             themeCombo = new ComboBox();
+            deltaScrY = new NumericUpDown();
+            pdfDeltaY = new NumericUpDown();
             split = new SplitContainer();
             rightSplit = new SplitContainer();
             props = new PropertyGrid();
@@ -79,6 +81,8 @@ namespace PdfInspector.WinForms
             Menu.SuspendLayout();
             Toolbar.SuspendLayout();
             ((System.ComponentModel.ISupportInitialize)numericZoomPct).BeginInit();
+            ((System.ComponentModel.ISupportInitialize)deltaScrY).BeginInit();
+            ((System.ComponentModel.ISupportInitialize)pdfDeltaY).BeginInit();
             ((System.ComponentModel.ISupportInitialize)split).BeginInit();
             split.Panel2.SuspendLayout();
             split.SuspendLayout();
@@ -230,6 +234,8 @@ namespace PdfInspector.WinForms
             Toolbar.Controls.Add(numericZoomPct);
             Toolbar.Controls.Add(lblTheme);
             Toolbar.Controls.Add(themeCombo);
+            Toolbar.Controls.Add(deltaScrY);
+            Toolbar.Controls.Add(pdfDeltaY);
             Toolbar.Dock = DockStyle.Top;
             Toolbar.Location = new Point(0, 24);
             Toolbar.Margin = new Padding(0);
@@ -418,6 +424,27 @@ namespace PdfInspector.WinForms
             themeCombo.TabIndex = 14;
             themeCombo.SelectedIndexChanged += OnThemeCombo_Changed;
             // 
+            // deltaScrY
+            // 
+            deltaScrY.Location = new Point(977, 7);
+            deltaScrY.Maximum = new decimal(new int[] { 50, 0, 0, 0 });
+            deltaScrY.Minimum = new decimal(new int[] { 50, 0, 0, int.MinValue });
+            deltaScrY.Name = "deltaScrY";
+            deltaScrY.Size = new Size(65, 23);
+            deltaScrY.TabIndex = 17;
+            deltaScrY.Value = new decimal(new int[] { 15, 0, 0, 0 });
+            deltaScrY.ValueChanged += deltaScrY_ValueChanged;
+            // 
+            // pdfDeltaY
+            // 
+            pdfDeltaY.Location = new Point(1048, 7);
+            pdfDeltaY.Maximum = new decimal(new int[] { 50, 0, 0, 0 });
+            pdfDeltaY.Minimum = new decimal(new int[] { 50, 0, 0, int.MinValue });
+            pdfDeltaY.Name = "pdfDeltaY";
+            pdfDeltaY.Size = new Size(65, 23);
+            pdfDeltaY.TabIndex = 18;
+            pdfDeltaY.ValueChanged += pdfDeltaY_ValueChanged;
+            // 
             // split
             // 
             split.Dock = DockStyle.Fill;
@@ -563,6 +590,8 @@ namespace PdfInspector.WinForms
             Toolbar.ResumeLayout(false);
             Toolbar.PerformLayout();
             ((System.ComponentModel.ISupportInitialize)numericZoomPct).EndInit();
+            ((System.ComponentModel.ISupportInitialize)deltaScrY).EndInit();
+            ((System.ComponentModel.ISupportInitialize)pdfDeltaY).EndInit();
             split.Panel2.ResumeLayout(false);
             ((System.ComponentModel.ISupportInitialize)split).EndInit();
             split.ResumeLayout(false);
@@ -627,5 +656,7 @@ namespace PdfInspector.WinForms
         private ToolStripMenuItem miDecodeQRFromFile;
         private TabPage tabLayers;
         private TreeView treeLayers;
+        private NumericUpDown deltaScrY;
+        private NumericUpDown pdfDeltaY;
     }
 }

@@ -409,7 +409,7 @@ namespace PdfInspector.WinForms
             overlay.Invalidate();
         }
 
-      // --- The Recursive Helper ---
+        // --- The Recursive Helper ---
 
         private void RebuildOutlineTree(string? selectId = null, bool ensureVisible = false)
         {
@@ -887,6 +887,18 @@ namespace PdfInspector.WinForms
                 // It's a normal element (Line, Rect, Text) -> Show Element properties
                 props.SelectedObject = el;
             }
+        }
+
+        private void deltaScrY_ValueChanged(object sender, EventArgs e)
+        {
+            overlay.scrDeltaY = (int)deltaScrY.Value;
+            overlay.Invalidate();
+        }
+
+        private void pdfDeltaY_ValueChanged(object sender, EventArgs e)
+        {
+            overlay.pdfDeltaY = (int)pdfDeltaY.Value;
+            overlay.Invalidate();
         }
     }
 }
