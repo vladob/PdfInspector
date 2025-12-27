@@ -244,6 +244,9 @@ namespace PdfInspector.WinForms
             DrawContextLayer(g);
             Rectangle clientRectangle = _renderer.ClientRectangle;
 
+            Rectangle firstPageRectangle = PageScreenCoordinates(0);
+            int documentGap = firstPageRectangle.Y - 8;
+
             for (int i = 0; i < _renderer.Document.PageCount; i++)
             {
                 Rectangle pageRectangle = PageScreenCoordinates(i);
@@ -253,7 +256,10 @@ namespace PdfInspector.WinForms
                     SizeF pageSize = _renderer.Document!.PageSizes[i];
                     PdfRectangle pdfRectangle = new PdfRectangle(i, new RectangleF(new PointF(0, 0), new SizeF(pageSize.Width, pageSize.Height)));
 
-                    constZoomY = pageRectangle.Height + scrDeltaY + _renderer.DisplayRectangle.Y - pageRectangle.Y;
+                    constZoomY = pageRectangle.Height + scrDeltaY - _renderer.DisplayRectangle.Y + pageRectangle.Y - 16;
+//                    constZoomY = pageRectangle.Height + scrDeltaY + _renderer.DisplayRectangle.Y + pageRectangle.Y + documentGap - 16;
+
+
                     coefZoomY = pageRectangle.Height / (pdfRectangle.Bounds.Height);
 
                     constZoomX = pageRectangle.X;
@@ -286,7 +292,17 @@ namespace PdfInspector.WinForms
                     }
                 }
             }
-            //debugEl.Clear(); 
+        }
+
+        private Rectangle PdfToScreen(Element r)
+        {
+            Rectangle ret = new Rectangle(
+                (int)Math.Round(constZoomX + r.Left * coefZoomX),
+                (int)Math.Round(constZoomY - coefZoomY * (r.Top + pdfDeltaY)),
+                (int)Math.Round(r.Width * coefZoomX),
+                (int)Math.Round(r.Height * coefZoomY)
+            );
+            return ret;
         }
 
         private Rectangle PageScreenCoordinates(int pageIndex)
@@ -779,7 +795,7 @@ namespace PdfInspector.WinForms
             return ret;
         }
 
-        private Rectangle PdfToScreen(Element r)
+        private Rectangle PdfToScreenLast(Element r)
         {
             /*
                         var pointFromPdf1 = _renderer.PointFromPdf(new PdfPoint(r.PageNumber - 1, new PointF(r.Left, r.Top)));

@@ -897,7 +897,7 @@ namespace PdfInspector.WinForms
 
         private void pdfDeltaY_ValueChanged(object sender, EventArgs e)
         {
-            overlay.pdfDeltaY = (int)pdfDeltaY.Value;
+            //overlay.pdfDeltaY = (int)pdfDeltaY.Value;
             overlay.Invalidate();
         }
     }
