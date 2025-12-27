@@ -250,7 +250,7 @@ namespace PdfInspector.WinForms
             for (int i = 0; i < _renderer.Document.PageCount; i++)
             {
                 Rectangle pageRectangle = PageScreenCoordinates(i);
-                if ( pageRectangle.Y < clientRectangle.Height )
+                if ( pageRectangle.Y < clientRectangle.Height && pageRectangle.Bottom > 0)
                 {
                     //Rectangle pageScreen = _renderer.GetOuterBounds(i);
                     SizeF pageSize = _renderer.Document!.PageSizes[i];
