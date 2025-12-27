@@ -241,36 +241,7 @@ namespace PdfInspector.WinForms
             Graphics g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
 
-            // 1. Draw Context (Ghosted/Dimmed Items)
             DrawContextLayer(g);
-
-            // 2. Draw Active Items
-            IEnumerable<Element> DebugEntities = GetEntitiesForProcessing();
-
-            Rectangle pb = GetPageBoundsOnScreen(0);
-            SizeF pageSize = _renderer.Document!.PageSizes[0];
-
-            constZoomY = (float)(_renderer.DisplayRectangle.Height-(_renderer.Document.PageCount+0.5)* pageGapConst);
-            coefZoomY = pb.Height / pageSize.Height;
-
-            constZoomX = (float)(pb.Left);
-            coefZoomX = pb.Width / pageSize.Width;
-
-            Rectangle pageScreen = _renderer.GetOuterBounds(0);
-
-
-
-
-            //RectangleF rectF = new RectangleF(new PointF(0, 0), new SizeF(pageSize.Width, pageSize.Height));
-            //PdfRectangle pdfRectangle = new PdfRectangle(0, rectF);
-            //Rectangle rectangleS = _renderer.BoundsFromPdf(pdfRectangle);
-
-            //constZoomY = rectangleS.Height - rectangleS.Y;
-            //coefZoomY = rectangleS.Height / (pdfRectangle.Bounds.Height);
-
-            //constZoomX = rectangleS.X;
-            //coefZoomX = rectangleS.Width / pdfRectangle.Bounds.Width;
-
             Rectangle clientRectangle = _renderer.ClientRectangle;
 
             for (int i = 0; i < _renderer.Document.PageCount; i++)
@@ -278,10 +249,11 @@ namespace PdfInspector.WinForms
                 Rectangle pageRectangle = PageScreenCoordinates(i);
                 if ( pageRectangle.Y < clientRectangle.Height )
                 {
-
+                    //Rectangle pageScreen = _renderer.GetOuterBounds(i);
+                    SizeF pageSize = _renderer.Document!.PageSizes[i];
                     PdfRectangle pdfRectangle = new PdfRectangle(i, new RectangleF(new PointF(0, 0), new SizeF(pageSize.Width, pageSize.Height)));
 
-                    constZoomY = pageRectangle.Height - pageRectangle.Y;
+                    constZoomY = pageRectangle.Height + scrDeltaY + _renderer.DisplayRectangle.Y - pageRectangle.Y;
                     coefZoomY = pageRectangle.Height / (pdfRectangle.Bounds.Height);
 
                     constZoomX = pageRectangle.X;
@@ -293,26 +265,20 @@ namespace PdfInspector.WinForms
                         bool isSelected = _selectionIds.Contains(el.Id);
                         Rectangle screenRect = PdfToScreen(el);
 
-
-
-                        // Determine Color
                         Color primary = Mode == EditorMode.Sections ? _colSection : _colElement;
                         if (el.IsSystemContainer) primary = _colSystem;
 
-                        // Draw Fill
                         using (SolidBrush brush = new(Color.FromArgb(isSelected ? 60 : 20, primary)))
                         {
                             g.FillRectangle(brush, screenRect);
                         }
 
-                        // Draw Border
                         using (Pen pen = new(primary, isSelected ? 2 : 1))
                         {
                             if (el.IsSystemContainer) pen.DashStyle = DashStyle.Dot;
                             g.DrawRectangle(pen, screenRect);
                         }
 
-                        // Draw Handles if single selected
                         if (isSelected && _selectionIds.Count == 1)
                         {
                             DrawHandles(g, screenRect);
@@ -320,40 +286,7 @@ namespace PdfInspector.WinForms
                     }
                 }
             }
-
-            debugEl.Clear(); 
-/*
-            foreach (Element el in GetEntitiesForProcessing())
-            {
-                bool isSelected = _selectionIds.Contains(el.Id);
-                Rectangle screenRect = PdfToScreen(el);
-
-
-
-                // Determine Color
-                Color primary = Mode == EditorMode.Sections ? _colSection : _colElement;
-                if (el.IsSystemContainer) primary = _colSystem;
-
-                // Draw Fill
-                using (SolidBrush brush = new(Color.FromArgb(isSelected ? 60 : 20, primary)))
-                {
-                    g.FillRectangle(brush, screenRect);
-                }
-
-                // Draw Border
-                using (Pen pen = new(primary, isSelected ? 2 : 1))
-                {
-                    if (el.IsSystemContainer) pen.DashStyle = DashStyle.Dot;
-                    g.DrawRectangle(pen, screenRect);
-                }
-
-                // Draw Handles if single selected
-                if (isSelected && _selectionIds.Count == 1)
-                {
-                    DrawHandles(g, screenRect);
-                }
-            }
-*/
+            //debugEl.Clear(); 
         }
 
         private Rectangle PageScreenCoordinates(int pageIndex)
@@ -898,7 +831,7 @@ namespace PdfInspector.WinForms
             */
             Rectangle ret = new Rectangle(
                 (int)Math.Round(constZoomX + r.Left * coefZoomX),
-                (int)Math.Round(constZoomY + scrDeltaY + _renderer.DisplayRectangle.Y - coefZoomY * (r.Top + pdfDeltaY)),
+                (int)Math.Round(constZoomY - coefZoomY * (r.Top + pdfDeltaY)),
                 (int)Math.Round(r.Width * coefZoomX),
                 (int)Math.Round(r.Height * coefZoomY)
             );
