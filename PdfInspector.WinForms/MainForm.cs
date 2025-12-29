@@ -321,7 +321,7 @@ namespace PdfInspector.WinForms
             {
                 renderer.Zoom = (double)numericZoomPct.Value / 100.0;
                 overlay.Bounds = renderer.DisplayRectangle;
-                overlay.SetZoom();
+                //overlay.SetZoom();
                 overlay.Invalidate();
             }
         }
@@ -889,13 +889,13 @@ namespace PdfInspector.WinForms
             }
         }
 
-        private void deltaScrY_ValueChanged(object sender, EventArgs e)
+        private void DeltaScrY_ValueChanged(object sender, EventArgs e)
         {
-            overlay.scrDeltaY = (int)deltaScrY.Value;
+            //overlay.scrDeltaY = (int)deltaScrY.Value;
             overlay.Invalidate();
         }
 
-        private void pdfDeltaY_ValueChanged(object sender, EventArgs e)
+        private void PdfDeltaY_ValueChanged(object sender, EventArgs e)
         {
             //overlay.pdfDeltaY = (int)pdfDeltaY.Value;
             overlay.Invalidate();

@@ -433,7 +433,7 @@ namespace PdfInspector.WinForms
             deltaScrY.Size = new Size(65, 23);
             deltaScrY.TabIndex = 17;
             deltaScrY.Value = new decimal(new int[] { 15, 0, 0, 0 });
-            deltaScrY.ValueChanged += deltaScrY_ValueChanged;
+            deltaScrY.ValueChanged += DeltaScrY_ValueChanged;
             // 
             // pdfDeltaY
             // 
@@ -443,7 +443,7 @@ namespace PdfInspector.WinForms
             pdfDeltaY.Name = "pdfDeltaY";
             pdfDeltaY.Size = new Size(65, 23);
             pdfDeltaY.TabIndex = 18;
-            pdfDeltaY.ValueChanged += pdfDeltaY_ValueChanged;
+            pdfDeltaY.ValueChanged += PdfDeltaY_ValueChanged;
             // 
             // split
             // 

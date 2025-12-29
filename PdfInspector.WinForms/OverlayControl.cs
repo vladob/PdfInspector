@@ -3,7 +3,9 @@ using PdfInspector.Domain.Model;
 using PdfiumViewer;
 using System.Data;
 using System.Diagnostics;
+using System.Drawing;
 using System.Drawing.Drawing2D;
+using static iText.StyledXmlParser.Jsoup.Select.Evaluator;
 
 namespace PdfInspector.WinForms
 {
@@ -43,26 +45,15 @@ namespace PdfInspector.WinForms
         public event Action<Element?>? SelectionChanged;
         public event Action? TemplateChanged;
 
-        private HashSet<string> _hiddenIds = [];
-
-        // Debug helper
-
         double lastZoom = -1;
-        public int displX = 0;
-        public int displY = 0;
-        public int deltaY = 16;
 
+        // Constants for zooming and positioning
+        public int displX = 0;
         public float constZoomX = 0.0f;
         public float coefZoomX = 0.0f;
         public float constZoomY = 0.0f;
         public float coefZoomY = 0.0f;
-        public int pageGapConst = 15;
-
-        public double pagegap = 14; // 80$, 90%
-        public int scrDeltaY = 15;
-        public int pdfDeltaY = 0;
-
-        public List<debugElement>  debugEl = new List<debugElement>();
+        public int scrDeltaY = -1;
 
         public OverlayControl(PdfRenderer renderer)
         {
@@ -96,67 +87,7 @@ namespace PdfInspector.WinForms
             Invalidate();
         }
 
-        public void SetZoom()
-        {
-            if (_renderer.Document == null) return;
-
-            var pointFromPdf = _renderer.PointFromPdf(new PdfPoint(0,new PointF(0,0)));
-
-            if (_renderer.ZoomMode == PdfViewerZoomMode.FitHeight) { 
-                switch (Math.Round(_renderer.Zoom*10)) {
-                    case 2: pagegap = 16; break;
-                    case 3: pagegap = 15; break;
-                    case 4: pagegap = 15; break;
-                    case 5: pagegap = 15; break;
-                    case 6: pagegap = 15; break;
-                    case 7: pagegap = 15; break;
-                    case 8: pagegap = 14; break;
-                    case 9: pagegap = 14; break;
-                    case 10: pagegap = 15; break;
-                    case 11: pagegap = 15; break;
-                    case 12: pagegap = 15; break;
-                    case 13: pagegap = 15; break;
-                    case 14: pagegap = 14; break;
-                    case 15: pagegap = 14; break;
-                    case 16: pagegap = 14; break;
-                    case 17: pagegap = 14; break;
-                    case 18: pagegap = 15; break;
-                    case 19: pagegap = 14; break;
-                    case 20: pagegap = 14; break;
-                }
-            }
-            else if (_renderer.ZoomMode == PdfViewerZoomMode.FitWidth)
-            {
-                switch (Math.Round(_renderer.Zoom * 10))
-                {
-                    case 2: pagegap = 15; break;
-                    case 3: pagegap = 15; break;
-                    case 4: pagegap = 15; break;
-                    case 5: pagegap = 15; break;
-                    case 6: pagegap = 14; break;
-                    case 7: pagegap = 15; break;
-                    case 8: pagegap = 14; break;
-                    case 9: pagegap = 14; break;
-                    case 10: pagegap = 15; break;
-                    case 11: pagegap = 15; break;
-                    case 12: pagegap = 15; break;
-                    case 13: pagegap = 15; break;
-                    case 14: pagegap = 14; break;
-                    case 15: pagegap = 14; break;
-                    case 16: pagegap = 14; break;
-                    case 17: pagegap = 14; break;
-                    case 18: pagegap = 15; break;
-                    case 19: pagegap = 14; break;
-                    case 20: pagegap = 14; break;
-                }
-            }
-
-            Invalidate();
-            return;
-        }
-
-
-        private IEnumerable<Element> GetEntitiesForProcessing(int page)
+        private List<Element> GetEntitiesForProcessing(int page)
         {
             if (_renderer.Document == null) return [];
             List<Element> result = [];
@@ -170,139 +101,11 @@ namespace PdfInspector.WinForms
             return result;
         }
 
-        // --- CORE LOGIC: What are we looking at? ---
-        private IEnumerable<Element> GetEntitiesForProcessing()
-        {
-            if (_renderer.Document == null) return [];
-            int currentPage = _renderer.Page + 1;
-
-            List<Element> result = [];
-
-            // --- QUERY 1: System Layers (Global) ---
-            // "SELECT * FROM SystemElements WHERE Visible = TRUE"
-            var visibleLayers = _template.SystemElements.Where(layer => layer.Visible);
-
-            foreach (var layer in visibleLayers)
-            {
-                // "SELECT * FROM Children WHERE Page = Current AND Visible = TRUE"
-                // We know the parent is visible, so we just check the child's own flag.
-                //result.AddRange(layer.Children.Where(c => c.PageNumber == currentPage && c.Visible));
-                result.AddRange(layer.Children.Where(c => c.Visible));
-            }
-
-            // --- QUERY 2: User Structure (Page Level) ---
-            // "SELECT * FROM PageElements WHERE Page = Current"
-            // Note: TemplatePage doesn't have a Visible flag yet, but we assume the page itself is "active".
-            var pageData = _template.GetPage(currentPage);
-
-            // We need to act recursively here because User Sections can nest (Section -> Table -> Row).
-            // But since you mentioned User Sections might span pages (conceptually), 
-            // strictly speaking, the Element model puts them on a specific page.
-
-
-
-            //CollectVisibleUserNodes(pageData.Elements);
-
-            return result;
-        }
-
-        /*
-        void CollectVisibleUserNodes(IEnumerable<Element> nodes)
-        {
-            foreach (var node in nodes)
-            {
-                if (!node.Visible) continue; // Stop if this branch is hidden
-
-                // Add the container itself (so we can see the border of the section)
-                result.Add(node);
-
-                // Drill down
-                if (node.Children.Count > 0)
-                {
-                    CollectVisibleUserNodes(node.Children);
-                }
-            }
-        }
-        */
-
-        public void SetHiddenElements(HashSet<string> hiddenIds)
-        {
-            _hiddenIds = hiddenIds;
-            Invalidate();
-        }
-
-        // --- DRAWING ---
-
-        protected override void OnPaint(PaintEventArgs e)
-        {
-            if (this.Height != _renderer.DisplayRectangle.Height)
-            {
-                this.Height = _renderer.DisplayRectangle.Height;
-            }
-            base.OnPaint(e);
-            if (_renderer.Document == null) return;
-
-            Graphics g = e.Graphics;
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-
-            DrawContextLayer(g);
-            Rectangle clientRectangle = _renderer.ClientRectangle;
-
-            Rectangle firstPageRectangle = PageScreenCoordinates(0);
-            int documentGap = firstPageRectangle.Y - 8;
-
-            for (int i = 0; i < _renderer.Document.PageCount; i++)
-            {
-                Rectangle pageRectangle = PageScreenCoordinates(i);
-                if ( pageRectangle.Y < clientRectangle.Height && pageRectangle.Bottom > 0)
-                {
-                    //Rectangle pageScreen = _renderer.GetOuterBounds(i);
-                    SizeF pageSize = _renderer.Document!.PageSizes[i];
-                    PdfRectangle pdfRectangle = new PdfRectangle(i, new RectangleF(new PointF(0, 0), new SizeF(pageSize.Width, pageSize.Height)));
-
-                    constZoomY = pageRectangle.Height + scrDeltaY - _renderer.DisplayRectangle.Y + pageRectangle.Y - 16;
-//                    constZoomY = pageRectangle.Height + scrDeltaY + _renderer.DisplayRectangle.Y + pageRectangle.Y + documentGap - 16;
-
-
-                    coefZoomY = pageRectangle.Height / (pdfRectangle.Bounds.Height);
-
-                    constZoomX = pageRectangle.X;
-                    coefZoomX = pageRectangle.Width / pdfRectangle.Bounds.Width;
-
-                    IEnumerable<Element> elements = GetEntitiesForProcessing(i+1);
-                    foreach (Element el in elements)
-                    {
-                        bool isSelected = _selectionIds.Contains(el.Id);
-                        Rectangle screenRect = PdfToScreen(el);
-
-                        Color primary = Mode == EditorMode.Sections ? _colSection : _colElement;
-                        if (el.IsSystemContainer) primary = _colSystem;
-
-                        using (SolidBrush brush = new(Color.FromArgb(isSelected ? 60 : 20, primary)))
-                        {
-                            g.FillRectangle(brush, screenRect);
-                        }
-
-                        using (Pen pen = new(primary, isSelected ? 2 : 1))
-                        {
-                            if (el.IsSystemContainer) pen.DashStyle = DashStyle.Dot;
-                            g.DrawRectangle(pen, screenRect);
-                        }
-
-                        if (isSelected && _selectionIds.Count == 1)
-                        {
-                            DrawHandles(g, screenRect);
-                        }
-                    }
-                }
-            }
-        }
-
         private Rectangle PdfToScreen(Element r)
         {
-            Rectangle ret = new Rectangle(
+            Rectangle ret = new(
                 (int)Math.Round(constZoomX + r.Left * coefZoomX),
-                (int)Math.Round(constZoomY - coefZoomY * (r.Top + pdfDeltaY)),
+                (int)Math.Round(constZoomY - coefZoomY * (r.Top)),
                 (int)Math.Round(r.Width * coefZoomX),
                 (int)Math.Round(r.Height * coefZoomY)
             );
@@ -315,168 +118,12 @@ namespace PdfInspector.WinForms
             return _renderer.BoundsFromPdf(new PdfRectangle(pageIndex, new RectangleF(new PointF(0, 0), new SizeF(pagesize.Width, pagesize.Height))));
         }
 
-
-        private void DrawContextLayer(Graphics g)
-        {
-            // If we are in Element mode, we want to dim everything OUTSIDE the Active Section
-            // and maybe draw the outline of the Active Section.
-            if (Mode == EditorMode.Elements && !string.IsNullOrEmpty(ActiveSectionId))
-            {
-                int pageNum = _renderer.Page + 1;
-                Element? section = _template.GetPage(pageNum).Elements.FirstOrDefault(e => e.Id == ActiveSectionId);
-
-                if (section != null)
-                {
-                    /*
-                    Rectangle secRect = PdfToScreen(section);
-                    Rectangle canvas = ClientRectangle;
-
-                    // "Dim" the outside using a Region exclusion
-                    using (Region region = new(canvas))
-                    {
-                        region.Exclude(secRect);
-                        using SolidBrush brush = new(Color.FromArgb(100, Color.Black));
-                        g.FillRegion(brush, region);
-                    }
-
-                    // Draw Section Outline
-                    using Pen pen = new(Color.Gray, 1) { DashStyle = DashStyle.Dash };
-                    g.DrawRectangle(pen, secRect);
-                    // Use the Control's default font if CaptionFont is somehow missing
-                    Font fontToUse = SystemFonts.CaptionFont ?? this.Font;
-                    g.DrawString($"Editing: {section.Name}", fontToUse, Brushes.White, secRect.Left, secRect.Top - 16);
-                    */
-                }
-            }
-
-            // If in Section mode, maybe show "System" sections differently? 
-            // (Already handled by GetEntitiesForProcessing logic implicitly)
-        }
-
         private static void DrawHandles(Graphics g, Rectangle r)
         {
             foreach (Point p in GetHandlePoints(r))
             {
                 g.FillRectangle(Brushes.White, p.X - HandleSize / 2, p.Y - HandleSize / 2, HandleSize, HandleSize);
                 g.DrawRectangle(Pens.Black, p.X - HandleSize / 2, p.Y - HandleSize / 2, HandleSize, HandleSize);
-            }
-        }
-
-        // --- INPUT / INTERACTION ---
-
-        protected override void OnMouseDown(MouseEventArgs e)
-        {
-            if (_renderer.Document == null) return;
-            Focus(); // Ensure keyboard works
-
-            if (e.Button == MouseButtons.Left)
-            {
-                // 1. Hit Test Handles (if single selection)
-                if (_selectionIds.Count == 1)
-                {
-                    string singleId = _selectionIds.First();
-                    Element? singleEl = GetEntitiesForProcessing().FirstOrDefault(x => x.Id == singleId);
-                    if (singleEl != null)
-                    {
-                        Rectangle rect = PdfToScreen(singleEl);
-                        HandleHit handle = HitTestHandles(rect, e.Location);
-                        if (handle != HandleHit.None)
-                        {
-                            _mouseState = MouseState.Resizing;
-                            _activeHandle = handle;
-                            _dragStartScreen = e.Location;
-                            CaptureGeometrySnapshot();
-                            return;
-                        }
-                    }
-                }
-
-                // 2. Hit Test Elements (Body)
-                Element? hitElement = HitTestBody(e.Location);
-
-                if (hitElement != null)
-                {
-                    // Modify Selection
-                    if (ModifierKeys == Keys.Control)
-                    {
-                        // Toggle
-                        if (_selectionIds.Contains(hitElement.Id)) _selectionIds.Remove(hitElement.Id);
-                        else _selectionIds.Add(hitElement.Id);
-                    }
-                    else if (!_selectionIds.Contains(hitElement.Id))
-                    {
-                        // Replace
-                        _selectionIds.Clear();
-                        _selectionIds.Add(hitElement.Id);
-                    }
-
-                    // Start Dragging
-                    _mouseState = MouseState.Dragging;
-                    _dragStartScreen = e.Location;
-                    CaptureGeometrySnapshot();
-
-                    // Notify
-                    SelectionChanged?.Invoke(hitElement);
-                    Invalidate();
-                    return;
-                }
-
-                // 3. Click on Empty Space -> Create New
-                StartCreatingElement(e.Location);
-            }
-        }
-
-        protected override void OnMouseMove(MouseEventArgs e)
-        {
-            if (_renderer.Document == null) return;
-
-            // Update Cursor
-            if (_mouseState == MouseState.Idle)
-            {
-                SetCursorForPoint(e.Location);
-            }
-
-            // Process Actions
-            if (_mouseState == MouseState.Dragging)
-            {
-                ApplyDrag(e.Location);
-            }
-            else if (_mouseState == MouseState.Resizing)
-            {
-                ApplyResize(e.Location);
-            }
-            else if (_mouseState == MouseState.Creating && _newlyCreatedElement != null)
-            {
-                // Creating is just resizing the SE handle effectively
-                ApplyCreationResize(e.Location);
-            }
-        }
-
-        protected override void OnMouseUp(MouseEventArgs e)
-        {
-            if (_mouseState != MouseState.Idle)
-            {
-                // Finalize
-                if (_mouseState == MouseState.Creating && _newlyCreatedElement != null)
-                {
-                    // Check minimum size, delete if too small
-                    if (_newlyCreatedElement.Width < 5 || _newlyCreatedElement.Height < 5)
-                    {
-                        DeleteElement(_newlyCreatedElement);
-                        _selectionIds.Clear();
-                    }
-                    TemplateChanged?.Invoke();
-                }
-                else if (_mouseState == MouseState.Dragging || _mouseState == MouseState.Resizing)
-                {
-                    TemplateChanged?.Invoke();
-                }
-
-                _mouseState = MouseState.Idle;
-                _geometrySnapshot = null;
-                _newlyCreatedElement = null;
-                _activeHandle = HandleHit.None;
-                Invalidate();
             }
         }
 
@@ -637,23 +284,6 @@ namespace PdfInspector.WinForms
 
         private enum HandleHit { None, N, S, E, W, NE, NW, SE, SW }
 
-        private Element? HitTestBody(Point location)
-        {
-            // Reverse order to click top-most items first
-            foreach (Element? el in GetEntitiesForProcessing().Reverse())
-            {
-                Rectangle rect = PdfToScreen(el);
-
-                // PointToClient is not returning the page and correct coordinates
-                // Point pdfPoint = _renderer.PointToClient(location);
-                // ClientToPage does not exist in PdfiumViewer
-                //_renderer.ClientToPage(pdfPoint, out int pageIndex, out PointF pdfCoords);
-
-                if (rect.Contains(location)) return el;
-            }
-            return null;
-        }
-
         private static HandleHit HitTestHandles(Rectangle rect, Point pt)
         {
             foreach (Point p in GetHandlePoints(rect))
@@ -677,10 +307,10 @@ namespace PdfInspector.WinForms
 
         private void SetCursorForPoint(Point pt)
         {
-            if (_selectionIds.Count == 1)
+            Element? el = GetElementAtScreenPoint(pt);
+            if (el != null)
             {
-                Element? el = FindVisibleElementById(_selectionIds.First());
-                if (el != null)
+                if (_selectionIds.Count == 1 && _selectionIds.Contains(el.Id))
                 {
                     HandleHit handle = HitTestHandles(PdfToScreen(el), pt);
                     if (handle != HandleHit.None)
@@ -693,14 +323,21 @@ namespace PdfInspector.WinForms
                             HandleHit.E or HandleHit.W => Cursors.SizeWE,
                             _ => Cursors.Default
                         };
+
                         return;
                     }
                 }
             }
-            /*
-            Element? body = HitTestBody(pt);
-            Cursor = body != null ? Cursors.SizeAll : Cursors.Cross; // Cross implies "Create"
-            */
+
+            if (el != null)
+            {
+                Cursor = Cursors.SizeAll;
+            }
+            else
+            {
+                Cursor = Cursors.Default;
+            }
+            return;
         }
 
         // --- COORDINATE MATH ---
@@ -719,8 +356,6 @@ namespace PdfInspector.WinForms
                 _ => 1.0
             };
 
-            // Apply NumericUpDown zoom factor
-            //scale = _renderer.Zoom * scale;
             scale = _renderer.Zoom * scale; //* 0.985;
 
             double renderW = pageSize.Width * scale;
@@ -733,7 +368,6 @@ namespace PdfInspector.WinForms
             // Vertical: TOP-ALIGN to match PdfRenderer behavior when page is shorter than viewport.
             // (This fixes the visual mismatch you saw when zoom < 100% in FitWidth.)
 
-//            double offsetY = (int)7.5 + ((renderH + deltaY) * _renderer.Page);
             double offsetY = (int)7.5;
 
             if (lastZoom != _renderer.Zoom)
@@ -763,107 +397,56 @@ namespace PdfInspector.WinForms
             return new PointF(pdfX, pdfY);
         }
 
-        private Rectangle PdfToScreenOld(Element r)
+        private Element? GetElementAtScreenPoint(Point screenPoint)
         {
-            Rectangle pb = GetPageBoundsOnScreen(0); 
-            SizeF pageSize = _renderer.Document!.PageSizes[0];
+            if (_renderer.Document == null) return null;
 
-            //Double Yoffset = (r.PageNumber - 1) * 842;
+            // 1. Find the Page under the mouse
+            // This loop is very fast (Max ~10-20 iterations even for large screens)
+            int pageIdx = -1;
+            Rectangle pageScreenRect = Rectangle.Empty;
 
-            Rectangle ret = Rectangle.FromLTRB(
-                (int)Math.Round((pb.Left + (r.Left / pageSize.Width) * pb.Width)),
-//                (int)Math.Round((pb.Top + (1 - (r.Top / pageSize.Height)) * pb.Height + (r.PageNumber - 1) * (pb.Height + pagegap))),
-//                (int)Math.Round((pb.Top + (1 - (r.Top / pageSize.Height)) * pb.Height)),
-                (int)Math.Round(constZoomY - coefZoomY * r.AbsoluteTop + pageGapConst * r.PageNumber),
-                (int)Math.Round((pb.Left + (r.Right / pageSize.Width) * pb.Width)),
-//                (int)Math.Round((pb.Top + (1 - (r.Bottom / pageSize.Height)) * pb.Height + (r.PageNumber - 1) * (pb.Height + pagegap)))
-//                (int)Math.Round((pb.Top + (1 - (r.Bottom / pageSize.Height)) * pb.Height))
-                (int)Math.Round(constZoomY - coefZoomY * (r.AbsoluteTop-r.Height) + pageGapConst * r.PageNumber)
-            );
-
-            debugEl.Add(new debugElement
+            for (int i = 0; i < _renderer.Document.PageCount; i++)
             {
-                name = r.Name,
-                pdfLeft = r.Left,
-                pdfTop = r.Top,
-                pdfWidth = r.Width,
-                pdfHeight = r.Height,
-                pageNumber = r.PageNumber,
-                screenLeft = ret.Left,
-                screenTop = ret.Top,
-                screenWidth = ret.Width,
-                screenHeight = ret.Height,
-                myTop = (float) constZoomY - coefZoomY*r.AbsoluteTop+pageGapConst*r.PageNumber,
-                correctTop = ((float)(pb.Top + (1 - (r.Top / pageSize.Height)) * pb.Height + (r.PageNumber - 1) * (pb.Height + pagegap))),
-                absoluteTop = r.AbsoluteTop
+                // Use your existing helper that calls BoundsFromPdf
+                Rectangle r = PageScreenCoordinates(i);
+                if (r.Contains(screenPoint))
+                {
+                    pageIdx = i;
+                    pageScreenRect = r;
+                    break;
+                }
+            }
 
-            });
+            // If mouse is in the gray gap, return nothing
+            if (pageIdx == -1) return null;
 
-            int TempTop1 = (int)Math.Round((pb.Top + (1 - (r.Top / pageSize.Height)) * pb.Height + (r.PageNumber - 1) * (pb.Height + pagegap)));
-            int TempTop2 = (int)Math.Round(12918-(r.AbsoluteTop/pageSize.Height*pb.Height));
+            // 2. Convert Screen Point -> PDF Point
+            SizeF pageSize = _renderer.Document.PageSizes[pageIdx];
 
+            // Normalize coordinates (0..1)
+            float normX = (float)(screenPoint.X - pageScreenRect.X) / pageScreenRect.Width;
+            float normY = (float)(screenPoint.Y - pageScreenRect.Y) / pageScreenRect.Height;
 
-            return ret;
-        }
+            // Map to PDF Units
+            float mousePdfX = normX * pageSize.Width;
 
-        private Rectangle PdfToScreenLast(Element r)
-        {
-            /*
-                        var pointFromPdf1 = _renderer.PointFromPdf(new PdfPoint(r.PageNumber - 1, new PointF(r.Left, r.Top)));
-                        var pointFromPdf2 = _renderer.PointFromPdf(new PdfPoint(r.PageNumber - 1, new PointF(r.Right, r.Bottom)));
+            // Y-Axis Flip:
+            // Screen Y=0 (Top) -> PDF Y=Height (Top)
+            // Screen Y=1 (Bottom) -> PDF Y=0 (Bottom)
+            float mousePdfY = (1.0f - normY) * pageSize.Height;
 
-                        Rectangle ret1 = Rectangle.FromLTRB(
-                            (int)pointFromPdf1.X,
-                            (int)pointFromPdf1.Y,
-                            (int)pointFromPdf2.X,
-                            (int)pointFromPdf2.Y
-                        );
-            */
-
-
-            //PdfRectangle pdfRect = new PdfRectangle(r.PageNumber - 1, new RectangleF(new PointF(r.Left, r.Top), new SizeF(r.Width, r.Height))); 
-
-            //Rectangle rectangleS = _renderer.BoundsFromPdf(pdfRect);
-
-            /*
-                        PdfRectangle pdfRectangleOut = _renderer.BoundsToPdf(rectangleS);
-
-                        Rectangle pageScreen = _renderer.GetOuterBounds(r.PageNumber - 1);
-
-                        //int screenDPI = _renderer.LogicalToDeviceUnits(_renderer.Document.Dpi);
-
-            //            _renderer.PointToScreen(pdfPoint1);
-
-            //            _renderer.PointToClient(new PointF(0, 0));
-
-
-                        Point scrPoint1 = _renderer.PointFromPdf(pdfPoint1);
-                        PdfPoint backToPdf1 = _renderer.PointToPdf(scrPoint1);
-
-                        //PdfRectangle pdfRect = _renderer.RectangleToClient(rectangleS);
-
-                        //_renderer.RectangleToScreen(new Rectangle(0, 0, 100, 100));
-            */
-            /*
-                        Rectangle ret = Rectangle.FromLTRB(
-                            (int)Math.Round(constZoomX + r.Left * coefZoomX),
-            //                (int)Math.Round(constZoomY - coefZoomY * r.AbsoluteTop + pageGapConst * r.PageNumber),
-            //                (int)Math.Round(constZoomY - coefZoomY * r.Top),
-                            (int)Math.Round(constZoomY - coefZoomY * (r.Top - _renderer.DisplayRectangle.Y)),
-                            (int)Math.Round(constZoomX + r.Right * coefZoomX),
-            //                (int)Math.Round(constZoomY - coefZoomY * (r.AbsoluteTop - r.Height) + pageGapConst * r.PageNumber)
-            //                (int)Math.Round(constZoomY - coefZoomY * r.Bottom)
-                            (int)Math.Round(constZoomY - coefZoomY * (r.Bottom - _renderer.DisplayRectangle.Y))
-                        );
-            */
-            Rectangle ret = new Rectangle(
-                (int)Math.Round(constZoomX + r.Left * coefZoomX),
-                (int)Math.Round(constZoomY - coefZoomY * (r.Top + pdfDeltaY)),
-                (int)Math.Round(r.Width * coefZoomX),
-                (int)Math.Round(r.Height * coefZoomY)
-            );
-
-            return ret;
+            // 3. Find the Element (Query)
+            // We filter elements on this specific page.
+            // LastOrDefault implies "Z-Order Top" (if drawn in order, last is on top).
+            // Note: In PDF coords, Top > Bottom.
+            return GetEntitiesForProcessing(pageIdx + 1)
+                .LastOrDefault(el =>
+                    mousePdfX >= el.Left &&
+                    mousePdfX <= el.Right &&
+                    mousePdfY <= el.Top &&
+                    mousePdfY >= el.Bottom
+                );
         }
 
         private PointF CalculatePdfDelta(Point startScreen, Point currentScreen)
@@ -899,7 +482,7 @@ namespace PdfInspector.WinForms
 
         private Element? FindVisibleElementById(string id)
         {
-            return GetEntitiesForProcessing().FirstOrDefault(e => e.Id == id);
+            return _template.SystemElements.FirstOrDefault(e => e.Id == id);
         }
 
         private static Element CloneElement(Element e)
@@ -916,7 +499,100 @@ namespace PdfInspector.WinForms
             };
         }
 
-        protected override bool IsInputKey(Keys keyData) => true; // Allow arrow keys if we add nudge support later
+        public void SelectElement(Element? el)
+        {
+            _selectionIds.Clear();
+            if (el != null)
+            {
+                _selectionIds.Add(el.Id);
+
+                // LOGIC CHANGE: 
+                // If we select a Container (Section/Table), make IT the active section.
+                if (el.Type == ElementType.Section || el.Type == ElementType.Table)
+                {
+                    ActiveSectionId = el.Id;
+                }
+                // If we select a Child, make its PARENT the active section.
+                else if (!string.IsNullOrEmpty(el.ParentId))
+                {
+                    ActiveSectionId = el.ParentId;
+                }
+            }
+            else
+            {
+                // Deselect -> Reset Active Section? 
+                // Optional: Keep active section to allow drawing multiple items in it.
+                ActiveSectionId = null; 
+            }
+
+            Invalidate();
+        }
+
+        // --- Events ---
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            if (this.Height != _renderer.DisplayRectangle.Height)
+            {
+                this.Height = _renderer.DisplayRectangle.Height;
+            }
+            base.OnPaint(e);
+            if (_renderer.Document == null) return;
+
+            Graphics g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+
+            Rectangle clientRectangle = _renderer.ClientRectangle;
+
+            //Rectangle firstPageRectangle = PageScreenCoordinates(0);
+
+            for (int i = 0; i < _renderer.Document.PageCount; i++)
+            {
+                Rectangle pageRectangle = PageScreenCoordinates(i);
+                if (pageRectangle.Y < clientRectangle.Height && pageRectangle.Bottom > 0)
+                {
+                    SizeF pageSize = _renderer.Document!.PageSizes[i];
+                    PdfRectangle pdfRectangle = new(i, new RectangleF(new PointF(0, 0), new SizeF(pageSize.Width, pageSize.Height)));
+
+                    constZoomY = pageRectangle.Height + scrDeltaY - _renderer.DisplayRectangle.Y + pageRectangle.Y;
+                    coefZoomY = pageRectangle.Height / (pdfRectangle.Bounds.Height);
+
+                    constZoomX = pageRectangle.X;
+                    coefZoomX = pageRectangle.Width / pdfRectangle.Bounds.Width;
+
+                    Color primary = Mode == EditorMode.Sections ? _colSection : _colElement;
+
+                    IEnumerable<Element> elements = GetEntitiesForProcessing(i + 1);
+                    foreach (Element el in elements)
+                    {
+                        Rectangle screenRect = PdfToScreen(el);
+                        bool isSelected = _selectionIds.Contains(el.Id);
+
+                        // 1. Determine Settings (Configuration Phase)
+                        int alpha = isSelected ? 60 : 20;
+                        float width = isSelected ? 2 : 1;
+
+                        // 2. Create, Draw, and DISPOSE (using block handles Dispose automatically)
+                        using (SolidBrush brush = new(Color.FromArgb(alpha, primary)))
+                        using (Pen pen = new(primary, width))
+                        {
+                            // Apply dash style if needed
+                            if (el.IsSystemContainer) pen.DashStyle = DashStyle.Dot;
+
+                            g.FillRectangle(brush, screenRect);
+                            g.DrawRectangle(pen, screenRect);
+                        }
+
+                        // 3. Draw Handles (Logic Phase)
+                        // Kept separate because handles use their own internal pens/brushes
+                        if (isSelected && _selectionIds.Count == 1)
+                        {
+                            DrawHandles(g, screenRect);
+                        }
+                    }
+                }
+            }
+        }
 
         protected override void OnKeyDown(KeyEventArgs e)
         {
@@ -932,35 +608,136 @@ namespace PdfInspector.WinForms
             base.OnKeyDown(e);
         }
 
-        public void SelectElement(Element? el)
+        protected override void OnMouseDown(MouseEventArgs e)
         {
-            _selectionIds.Clear();
-            if (el != null)
-            {
-                _selectionIds.Add(el.Id);
+            if (_renderer.Document == null) return;
 
-                // LOGIC CHANGE: 
-                // If we select a Container (Section/Table), make IT the active section.
-                if (el.Type == ElementType.Section || el.Type == ElementType.Table)
+            // 1. Check Handles (Priority #1)
+            // Only if exactly one element is selected
+            if (_selectionIds.Count == 1)
+            {
+                string id = _selectionIds.First();
+                Element? selected = FindVisibleElementById(id);
+
+                if (selected != null)
                 {
-                    ActiveSectionId = el.Id;
-                    // Mode = EditorMode.Elements; // Auto-switch to elements to edit inside
-                }
-                // If we select a Child, make its PARENT the active section.
-                else if (!string.IsNullOrEmpty(el.ParentId))
-                {
-                    ActiveSectionId = el.ParentId;
-                    //Mode = EditorMode.Elements;
+                    // We must convert THIS ONE element to screen space to check handles
+                    // (Handles are 8x8 pixels on screen, they don't exist in PDF space)
+                    Rectangle screenRect = PdfToScreen(selected);
+
+                    // Assuming you have a helper GetHandleAt(screenRect, mousePoint)
+                    HandleHit hit = HitTestHandles(screenRect, e.Location);
+
+                    if (hit != HandleHit.None)
+                    {
+                        _activeHandle = hit;
+                        _mouseState = MouseState.Resizing;
+                        _dragStartScreen = e.Location;
+
+                        // Cache geometry for Undo/Redo or Delta calculation
+                        CaptureGeometrySnapshot();
+                        return; // Stop here, we found our action
+                    }
                 }
             }
-            else
+
+            // 2. Check Body / New Selection (Priority #2)
+            // If we missed handles, check if we clicked an element body using the optimized Inverse Hit Test
+            Element? clickedElement = GetElementAtScreenPoint(e.Location);
+
+            if (clickedElement != null)
             {
-                // Deselect -> Reset Active Section? 
-                // Optional: Keep active section to allow drawing multiple items in it.
-                // ActiveSectionId = null; 
+                // Logic for selection (handling Ctrl key for multiselect)
+                if (ModifierKeys.HasFlag(Keys.Control))
+                {
+                    if (_selectionIds.Contains(clickedElement.Id))
+                        _selectionIds.Remove(clickedElement.Id);
+                    else
+                        _selectionIds.Add(clickedElement.Id);
+                }
+                else
+                {
+                    // Standard click: Select only this one
+                    if (!_selectionIds.Contains(clickedElement.Id))
+                    {
+                        SelectElement(clickedElement);
+                    }
+                }
+
+                // Setup for Dragging (Moving)
+                _mouseState = MouseState.Dragging;
+                _dragStartScreen = e.Location;
+                CaptureGeometrySnapshot();
+
+                Invalidate();
+                return;
             }
 
+            // 3. Background Click (Priority #3)
+            // Clear selection or Start Creation Rectangle
+            if (!ModifierKeys.HasFlag(Keys.Control))
+            {
+                SelectElement(null); // Deselect all
+            }
+
+            _mouseState = MouseState.Creating;
+            _dragStartScreen = e.Location;
+            _newlyCreatedElement = null; // Will be created on MouseUp or Drag
             Invalidate();
         }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            if (_renderer.Document == null) return;
+
+            // Update Cursor
+            if (_mouseState == MouseState.Idle)
+            {
+                SetCursorForPoint(e.Location);
+            }
+
+            // Process Actions
+            if (_mouseState == MouseState.Dragging)
+            {
+                ApplyDrag(e.Location);
+            }
+            else if (_mouseState == MouseState.Resizing)
+            {
+                ApplyResize(e.Location);
+            }
+            else if (_mouseState == MouseState.Creating && _newlyCreatedElement != null)
+            {
+                ApplyCreationResize(e.Location);
+            }
+        }
+
+        protected override void OnMouseUp(MouseEventArgs e)
+        {
+            if (_mouseState != MouseState.Idle)
+            {
+                // Finalize
+                if (_mouseState == MouseState.Creating && _newlyCreatedElement != null)
+                {
+                    // Check minimum size, delete if too small
+                    if (_newlyCreatedElement.Width < 5 || _newlyCreatedElement.Height < 5)
+                    {
+                        DeleteElement(_newlyCreatedElement);
+                        _selectionIds.Clear();
+                    }
+                    TemplateChanged?.Invoke();
+                }
+                else if (_mouseState == MouseState.Dragging || _mouseState == MouseState.Resizing)
+                {
+                    TemplateChanged?.Invoke();
+                }
+
+                _mouseState = MouseState.Idle;
+                _geometrySnapshot = null;
+                _newlyCreatedElement = null;
+                _activeHandle = HandleHit.None;
+                Invalidate();
+            }
+        }
+
     }
 }
