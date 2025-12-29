@@ -1,6 +1,8 @@
 ﻿using PdfInspector.Domain.Model;
 using PdfiumViewer;
+using System;
 using System.Data;
+using System.Diagnostics;
 using System.Drawing.Drawing2D;
 
 namespace PdfInspector.WinForms
@@ -25,10 +27,14 @@ namespace PdfInspector.WinForms
         private MouseState _mouseState = MouseState.Idle;
         private Point _dragStartScreen;
         private HandleHit _activeHandle = HandleHit.None;
+        private enum HandleHit { None, N, S, E, W, NE, NW, SE, SW }
 
         // Snapshot for Drag/Undo
         private Dictionary<string, Element>? _geometrySnapshot;
         private Element? _newlyCreatedElement;
+
+        // Maps Page Index (0-based) -> Screen Rectangle
+        private Dictionary<int, Rectangle> _visiblePageBounds = [];
 
         // Visual Constants
         private const int HandleSize = 8;
@@ -51,7 +57,10 @@ namespace PdfInspector.WinForms
         public float coefZoomY = 0.0f;
         public int scrDeltaY = -1;
 
-        
+        // Cache for per-page computed element lists and its lock
+        private readonly object _cacheLock = new();                  // lock for thread-safety
+        private Dictionary<int, List<Element>>? _pageCache;          // cached results, null = invalid
+
 
         private void Renderer_OnResize(object? sender, EventArgs e) => Invalidate();
         private void Renderer_OnScroll(object? sender, EventArgs e) => Invalidate();
@@ -69,16 +78,48 @@ namespace PdfInspector.WinForms
             BackColor = Color.Transparent;
 
             // Bind to Renderer events to stay in sync
-            _renderer.Resize += Renderer_OnResize;
-            _renderer.Scroll += Renderer_OnScroll;
-            _renderer.SizeChanged += Renderer_OnSizeChanged;
+            /*
+                        _renderer.Resize += Renderer_OnResize;
+                        _renderer.Scroll += Renderer_OnScroll;
+                        _renderer.SizeChanged += Renderer_OnSizeChanged;
+            */
+            // Events
+            _renderer.DisplayRectangleChanged += (s, e) => UpdateCacheAndRedraw();
+            _renderer.ZoomChanged += (s, e) => UpdateCacheAndRedraw();
+            _renderer.Scroll += (s, e) => UpdateCacheAndRedraw();
+            _renderer.Resize += (s, e) => UpdateCacheAndRedraw();
         }
 
         public void SetTemplate(PdfTemplate template)
         {
+            InvalidatePageCache();
             _template = template ?? new PdfTemplate();
             _selectionIds.Clear();
             Invalidate();
+        }
+
+        public void InvalidatePageCache()
+        {
+            lock (_cacheLock)
+            {
+                _pageCache = null;
+            }
+            if (IsHandleCreated)
+                BeginInvoke((Action)(() => Invalidate()));
+            else
+                Invalidate();
+        }
+
+        public void InvalidatePageCacheForPage(int page)
+        {
+            lock (_cacheLock)
+            {
+                _pageCache?.Remove(page);
+            }
+            if (IsHandleCreated)
+                BeginInvoke((Action)(() => Invalidate()));
+            else
+                Invalidate();
         }
 
         public void SetMode(EditorMode mode)
@@ -89,18 +130,69 @@ namespace PdfInspector.WinForms
             Invalidate();
         }
 
+        public void UpdateCacheAndRedraw()
+        {
+            if (_renderer.Document == null) return;
+            try
+            {
+                _visiblePageBounds.Clear();
+                Rectangle clientRect = _renderer.ClientRectangle;
+
+                // Optimization: In very large docs, this loop can be binary searched, 
+                // but for <1000 pages, linear is fast enough.
+                for (int i = 0; i < _renderer.Document.PageCount; i++)
+                {
+                    // Native call
+                    Rectangle pageRect = PageScreenCoordinates(i);
+                    if (pageRect.IntersectsWith(clientRect))
+                    {
+                        _visiblePageBounds[i] = pageRect;
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"Cache Update Error: {ex.Message}");
+            }
+            Invalidate();
+        }
+
         private List<Element> GetEntitiesForProcessing(int page)
         {
             if (_renderer.Document == null) return [];
-            if (!_template.GetPage(page).Visible) return [];
+            //if (!_template.GetPage(page).Visible) return [];
+            if (!_template.Pages.TryGetValue(page, out TemplatePage? pageObj) || !pageObj.Visible) return [];
+//            if (!_template.Pages.TryGetValue(page, out TemplatePage? pageObj)) return [];
+            // Try cached result
+
+            lock (_cacheLock)
+            {
+                if (_pageCache != null && _pageCache.TryGetValue(page, out List<Element>? cached))
+                {
+                    return new List<Element>(cached);
+                }
+            }
 
             var result = new List<Element>();
-            var visibleLayers = _template.SystemElements.Where(layer => layer.Visible);
 
-            foreach (var layer in visibleLayers)
+            foreach (var layer in _template.SystemElements)
             {
-                result.AddRange(layer.Children.Where(c => c.Visible && c.PageNumber == page));
+                if (!layer.Visible || layer.Children == null) continue;
+                foreach (var c in layer.Children)
+                {
+//                    if (c.Visible && c.PageNumber == page && pageObj.Visible) result.Add(c);
+                    if (c.Visible && c.PageNumber == page) result.Add(c);
+                }
             }
+
+            // Cache the result for quick reuse until cache invalidated
+
+            lock (_cacheLock)
+            {
+                if (_pageCache == null) _pageCache = new Dictionary<int, List<Element>>();
+                _pageCache[page] = new List<Element>(result); // store a copy
+            }
+
             return result;
         }
 
@@ -201,13 +293,14 @@ namespace PdfInspector.WinForms
             // Force "Resizing" logic for creation
             _activeHandle = HandleHit.SE;
             _geometrySnapshot = new Dictionary<string, Element> { { newEl.Id, CloneElement(newEl) } };
+            InvalidatePageCacheForPage(_renderer.Page);
 
             Invalidate();
         }
 
         private void DeleteElement(Element el)
         {
-            int pageNum = _renderer.Page + 1;
+            int pageNum = el.PageNumber;
             TemplatePage pageData = _template.GetPage(pageNum);
 
             if (el.ParentId == null)
@@ -220,6 +313,7 @@ namespace PdfInspector.WinForms
                 parent ??= _template.FindById(el.ParentId); // Fallback
                 parent?.Children.Remove(el);
             }
+            InvalidatePageCacheForPage(pageNum - 1);
         }
 
         private void ApplyDrag(Point currentScreen)
@@ -285,7 +379,6 @@ namespace PdfInspector.WinForms
 
         // --- HIT TESTING ---
 
-        private enum HandleHit { None, N, S, E, W, NE, NW, SE, SW }
 
         private static HandleHit HitTestHandles(Rectangle rect, Point pt)
         {
@@ -535,12 +628,15 @@ namespace PdfInspector.WinForms
 
         protected override void OnPaint(PaintEventArgs e)
         {
+            if (_renderer.Document == null) return;
+            if (_visiblePageBounds.Count == 0) UpdateCacheAndRedraw();
+/*
             if (this.Height != _renderer.DisplayRectangle.Height)
             {
                 this.Height = _renderer.DisplayRectangle.Height;
             }
+ */
             base.OnPaint(e);
-            if (_renderer.Document == null) return;
 
             Graphics g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
@@ -548,7 +644,7 @@ namespace PdfInspector.WinForms
             Rectangle clientRectangle = _renderer.ClientRectangle;
 
             //Rectangle firstPageRectangle = PageScreenCoordinates(0);
-
+            
             for (int i = 0; i < _renderer.Document.PageCount; i++)
             {
                 Rectangle pageRectangle = PageScreenCoordinates(i);
@@ -595,6 +691,54 @@ namespace PdfInspector.WinForms
                     }
                 }
             }
+            
+/*
+            foreach (var kvp in _visiblePageBounds)
+            {
+                int pageIdx = kvp.Key;
+                Rectangle pageRect = kvp.Value;
+
+                if (!e.ClipRectangle.IntersectsWith(pageRect)) continue;
+
+                IEnumerable<Element> elements = GetEntitiesForProcessing(pageIdx + 1);
+
+                SizeF pageSize = _renderer.Document!.PageSizes[pageIdx];
+                PdfRectangle pdfRectangle = new(pageIdx, new RectangleF(new PointF(0, 0), new SizeF(pageSize.Width, pageSize.Height)));
+
+                constZoomY = pageRect.Height + scrDeltaY - _renderer.DisplayRectangle.Y + pageRect.Y;
+                coefZoomY = pageRect.Height / (pdfRectangle.Bounds.Height);
+
+                constZoomX = pageRect.X;
+                coefZoomX = pageRect.Width / pdfRectangle.Bounds.Width;
+
+                foreach (Element el in elements)
+                {
+                    Rectangle screenRect = PdfToScreen(el);
+
+
+                    bool isSelected = _selectionIds.Contains(el.Id);
+
+                    Color primary = Mode == EditorMode.Sections ? _colSection : _colElement;
+                    if (el.IsSystemContainer) primary = _colSystem;
+
+                    int alpha = isSelected ? 60 : 20;
+                    float width = isSelected ? 2 : 1;
+
+                    using (SolidBrush brush = new(Color.FromArgb(alpha, primary)))
+                    using (Pen pen = new(primary, width))
+                    {
+                        if (el.IsSystemContainer) pen.DashStyle = DashStyle.Dot;
+                        g.FillRectangle(brush, screenRect);
+                        g.DrawRectangle(pen, screenRect);
+                    }
+
+                    if (isSelected && _selectionIds.Count == 1)
+                    {
+                        DrawHandles(g, screenRect);
+                    }
+                }
+            }
+*/
         }
 
         protected override void OnKeyDown(KeyEventArgs e)
@@ -747,10 +891,11 @@ namespace PdfInspector.WinForms
             if (disposing)
             {
                 // Unsubscribe renderer events to avoid keeping this control alive via event handlers.
+/*
                 _renderer.Resize -= Renderer_OnResize;
                 _renderer.Scroll -= Renderer_OnScroll;
                 _renderer.SizeChanged -= Renderer_OnSizeChanged;
-
+*/
                 // Clear large references
                 _geometrySnapshot = null;
                 _newlyCreatedElement = null;

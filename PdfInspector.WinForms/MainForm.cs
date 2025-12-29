@@ -9,14 +9,20 @@ namespace PdfInspector.WinForms
 {
     public partial class MainForm : Form
     {
+        // --- Dependencies ---
+        private readonly PdfRenderer renderer;
+        private PdfTemplate template = new();
+
+
         // private IText7Extractor text7Extractor = new IText7Extractor();
         private string? currentPdfPath;
-        private readonly PdfRenderer renderer;
         private readonly OverlayControl overlay;
         private PdfDocument? doc;
-        private PdfTemplate template = new();
+
         private readonly List<Element> _childrenBacking = [];
         private int lastselectedChiledrenIndex = -1;
+
+        private CancellationTokenSource? _backgroundCts;
 
         public enum ShapeVisibility
         {
@@ -99,6 +105,17 @@ namespace PdfInspector.WinForms
             AnchorServices.GetCurrentPageItems = () => GetAllElementsOnCurrentPage();
         }
 
+        private void CancelBackgroundWork()
+        {
+            try
+            {
+                _backgroundCts?.Cancel();
+                _backgroundCts?.Dispose();
+            }
+            catch { /* swallow: best-effort */ }
+            _backgroundCts = new CancellationTokenSource();
+        }
+
         private void OnProperty_ValueChanged(object s, PropertyValueChangedEventArgs e)
         {
             // If ParentId changed, update ParentName
@@ -106,9 +123,14 @@ namespace PdfInspector.WinForms
             {
                 //r.ParentName = overlay.GetSectionById(r.ParentId!)?.Name;
                 r.ParentName = FindSection(r.ParentId!)?.Name;
+                overlay.InvalidatePageCacheForPage(r.PageNumber-1);
             }
-            else if (props.SelectedObject is Element r2) r2.ParentName = null;
-            overlay.Invalidate();
+            else if (props.SelectedObject is Element r2)
+            { 
+                r2.ParentName = null;
+                overlay.InvalidatePageCacheForPage(r2.PageNumber - 1);
+            }
+            //overlay.InvalidatePageCache();
             RebuildChildrenList();
             RebuildOutlineTree(selectId: (props.SelectedObject as Element)?.Id, ensureVisible: true);
         }
@@ -177,11 +199,14 @@ namespace PdfInspector.WinForms
 
         private void OnThemeCombo_Changed(object sender, EventArgs e)
         {
+            overlay.InvalidatePageCache();
             overlay.Invalidate();
         }
 
         private void OpenPdfMenu_Click(object sender, EventArgs e)
         {
+            CancelBackgroundWork();
+
             using OpenFileDialog ofd = new() { Filter = "PDF files|*.pdf" };
             if (ofd.ShowDialog() != DialogResult.OK) return;
 
@@ -203,6 +228,7 @@ namespace PdfInspector.WinForms
             overlay.SetMode(OverlayControl.EditorMode.Sections);
 
             overlay.ActiveSectionId = null; // Clear the active section
+            overlay.InvalidatePageCache();
             overlay.Invalidate();
             doc?.Dispose();
             overlay.SetMode(OverlayControl.EditorMode.Sections);
@@ -237,6 +263,8 @@ namespace PdfInspector.WinForms
             overlay.SetTemplate(template);
             RebuildOutlineTree(selectId: (props.SelectedObject as Element)?.Id, ensureVisible: true);
             RebuildChildrenList();
+            overlay.InvalidatePageCache();
+            overlay.Invalidate();
             overlay.Focus();
         }
 
@@ -657,6 +685,7 @@ namespace PdfInspector.WinForms
                     // 3. UI Updates
                     node.Remove();
                     props.SelectedObject = null;
+                    overlay.InvalidatePageCache();
                     overlay.Invalidate();
 
                     e.Handled = true;
@@ -692,12 +721,14 @@ namespace PdfInspector.WinForms
 
                     // 3. Refresh UI
                     RebuildOutlineTree(null, true);
-                    overlay.Invalidate();
-
-                    MessageBox.Show("Extraction Complete!");
+                    tabs.SelectedTab = tabLayers; // Switch to Layers tab to see new items
+                    //MessageBox.Show("Extraction Complete!");
                 }
                 else
+                {
                     RebuildOutlineTree(null, true);
+                }
+                overlay.InvalidatePageCache();
                 overlay.Invalidate();
             }
             else
@@ -755,6 +786,7 @@ namespace PdfInspector.WinForms
             }
 
             // 3. Refresh Overlay
+            overlay.InvalidatePageCache();
             overlay.Invalidate();
         }
 
@@ -827,7 +859,8 @@ namespace PdfInspector.WinForms
             }
 
             // Force redraw to see changes
-            overlay.Invalidate();
+            //overlay.Invalidate();
+            overlay.InvalidatePageCache();
         }
 
         private void TreeLayers_AfterSelect(object sender, TreeViewEventArgs e)
