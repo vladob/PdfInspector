@@ -235,6 +235,10 @@ namespace PdfInspector.WinForms
 
         protected override void OnPaint(PaintEventArgs e)
         {
+            if (this.Height != _renderer.DisplayRectangle.Height)
+            {
+                this.Height = _renderer.DisplayRectangle.Height;
+            }
             base.OnPaint(e);
             if (_renderer.Document == null) return;
 
@@ -639,6 +643,12 @@ namespace PdfInspector.WinForms
             foreach (Element? el in GetEntitiesForProcessing().Reverse())
             {
                 Rectangle rect = PdfToScreen(el);
+
+                // PointToClient is not returning the page and correct coordinates
+                // Point pdfPoint = _renderer.PointToClient(location);
+                // ClientToPage does not exist in PdfiumViewer
+                //_renderer.ClientToPage(pdfPoint, out int pageIndex, out PointF pdfCoords);
+
                 if (rect.Contains(location)) return el;
             }
             return null;
@@ -687,9 +697,10 @@ namespace PdfInspector.WinForms
                     }
                 }
             }
-
+            /*
             Element? body = HitTestBody(pt);
             Cursor = body != null ? Cursors.SizeAll : Cursors.Cross; // Cross implies "Create"
+            */
         }
 
         // --- COORDINATE MATH ---
