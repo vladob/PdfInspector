@@ -51,6 +51,12 @@ namespace PdfInspector.WinForms
         public float coefZoomY = 0.0f;
         public int scrDeltaY = -1;
 
+        
+
+        private void Renderer_OnResize(object? sender, EventArgs e) => Invalidate();
+        private void Renderer_OnScroll(object? sender, EventArgs e) => Invalidate();
+        private void Renderer_OnSizeChanged(object? sender, EventArgs e) => Invalidate();
+
         public OverlayControl(PdfRenderer renderer)
         {
             _renderer = renderer;
@@ -63,9 +69,9 @@ namespace PdfInspector.WinForms
             BackColor = Color.Transparent;
 
             // Bind to Renderer events to stay in sync
-            _renderer.Resize += (_, __) => Invalidate();
-            _renderer.Scroll += (_, __) => Invalidate();
-            _renderer.SizeChanged += (_, __) => Invalidate();
+            _renderer.Resize += Renderer_OnResize;
+            _renderer.Scroll += Renderer_OnScroll;
+            _renderer.SizeChanged += Renderer_OnSizeChanged;
         }
 
         public void SetTemplate(PdfTemplate template)
@@ -86,8 +92,9 @@ namespace PdfInspector.WinForms
         private List<Element> GetEntitiesForProcessing(int page)
         {
             if (_renderer.Document == null) return [];
-            List<Element> result = [];
+            if (!_template.GetPage(page).Visible) return [];
 
+            var result = new List<Element>();
             var visibleLayers = _template.SystemElements.Where(layer => layer.Visible);
 
             foreach (var layer in visibleLayers)
@@ -735,5 +742,21 @@ namespace PdfInspector.WinForms
             }
         }
 
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                // Unsubscribe renderer events to avoid keeping this control alive via event handlers.
+                _renderer.Resize -= Renderer_OnResize;
+                _renderer.Scroll -= Renderer_OnScroll;
+                _renderer.SizeChanged -= Renderer_OnSizeChanged;
+
+                // Clear large references
+                _geometrySnapshot = null;
+                _newlyCreatedElement = null;
+            }
+
+            base.Dispose(disposing);
+        }
     }
 }

@@ -78,6 +78,9 @@ namespace PdfInspector.Domain.Model
         [JsonPropertyName("barcodes")]
         public List<DecodedBarcode> Barcodes { get; set; } = [];
 
+        [JsonPropertyName("visible")]
+        public bool Visible { get; set; } = true;
+
         [JsonIgnore]
         public SizeF Size
         {

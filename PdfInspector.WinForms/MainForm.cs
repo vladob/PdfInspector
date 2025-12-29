@@ -78,11 +78,6 @@ namespace PdfInspector.WinForms
             renderer.Controls.Add(overlay);
             overlay.BringToFront();
 
-            renderer.Scroll += (_, __) => overlay.Invalidate(); // keep overlay in sync, maybe unnecesary since we parent it
-            renderer.Resize += (_, __) => overlay.Invalidate();
-            renderer.MouseWheel += (_, __) => overlay.Invalidate(); // some builds only fire Wheel
-            renderer.Layout += (_, __) => overlay.Invalidate();
-
             overlay.SelectionChanged += OnOverlay_SelectionChanged;
             overlay.TemplateChanged += OnOverlay_TemplateChanged;
 
@@ -504,7 +499,12 @@ namespace PdfInspector.WinForms
 
                 foreach (var pageGroup in childrenByPage)
                 {
-                    TreeNode pageNode = new($"Page {pageGroup.Key}") { Checked = true };
+                    var page = template.GetPage(pageGroup.Key);
+                    var pageNode = new TreeNode($"Page {pageGroup.Key}")
+                    {
+                        Tag = page,
+                        Checked = page.Visible
+                    };
 
                     // Sort Spatially
                     var sorted = pageGroup.OrderByDescending(c => c.Top).ThenBy(c => c.Left);
@@ -815,17 +815,10 @@ namespace PdfInspector.WinForms
                     // Update Model
                     el.Visible = e.Node.Checked;
                 }
-                else if (e.Node?.Tag is Element sysContainer && sysContainer.IsSystemContainer)
+                else if (e.Node?.Tag is TemplatePage tp)
                 {
-                    // If the Layer Container (e.g. "Shapes") is toggled:
-                    sysContainer.Visible = e.Node.Checked;
-
-                    // OPTIONAL: Do you want to force-update all children?
-                    // As discussed, "Photoshop Style" usually implies the folder overrides children
-                    // without changing their individual state. 
-                    // Since our Overlay logic checks (Child.Visible && Parent.Visible), 
-                    // we ONLY need to update the Parent (sysContainer) here! 
-                    // The children can remain "Checked=true" in the tree, but they won't draw.
+                    // Update Model
+                    tp.Visible = e.Node.Checked;
                 }
             }
             finally
