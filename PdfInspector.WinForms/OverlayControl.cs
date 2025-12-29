@@ -1,11 +1,7 @@
-﻿using iText.Layout.Renderer;
-using PdfInspector.Domain.Model;
+﻿using PdfInspector.Domain.Model;
 using PdfiumViewer;
 using System.Data;
-using System.Diagnostics;
-using System.Drawing;
 using System.Drawing.Drawing2D;
-using static iText.StyledXmlParser.Jsoup.Select.Evaluator;
 
 namespace PdfInspector.WinForms
 {

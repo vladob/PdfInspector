@@ -5,8 +5,6 @@ using System.Text.Json.Serialization;
 
 namespace PdfInspector.Domain.Model
 {
-    using RectF = System.Drawing.RectangleF;
-
     public record VectorRect(float Left, float Bottom, float Right, float Top, bool Filled, bool Stroked, int Page);
 
     /// <summary>

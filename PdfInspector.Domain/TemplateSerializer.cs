@@ -1,7 +1,5 @@
 ﻿using Microsoft.VisualBasic.FileIO;
 using PdfInspector.Domain.Model;
-using System.Collections.Generic;
-using System.IO;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 

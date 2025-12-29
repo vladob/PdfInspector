@@ -6,7 +6,6 @@ using PdfInspector.Core.Analysis; // Ensure this namespace exists for PathShapeA
 using PdfInspector.Core.Parsing;
 using PdfInspector.Domain.Model;
 using SkiaSharp;
-using System;
 using System.Drawing;
 using ZXingCpp;
 

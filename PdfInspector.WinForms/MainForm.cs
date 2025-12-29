@@ -3,7 +3,6 @@ using PdfInspector.Domain;
 using PdfInspector.Domain.Model;
 using PdfiumViewer;
 using System.Data;
-using System.Diagnostics;
 using PdfDocument = PdfiumViewer.PdfDocument;
 
 namespace PdfInspector.WinForms
