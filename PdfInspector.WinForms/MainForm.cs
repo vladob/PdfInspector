@@ -138,20 +138,53 @@ namespace PdfInspector.WinForms
 
         private void OnOverlay_SelectionChanged(Element? sel)
         {
-            if (sel != null)
-            {
-                sel.Props.Owner = sel;  // <-- critical for AnchorConverter
+            // If we are already handling a selection from the Tree, don't react to this echo.
+            if (_isUpdatingSelection) return;
 
-                sel.ParentName = !string.IsNullOrEmpty(sel.ParentId)
-                    //? overlay.GetSectionById(sel.ParentId!)?.Name
-                    ? FindSection(sel.ParentId!)?.Name
-                    : null;
-                UpdatePropertyGridForSelection(sel);
-                if (sel.Type == ElementType.Section)
+            _isUpdatingSelection = true; // LOCK
+            try
+            {
+                if (sel != null)
                 {
-                    RebuildChildrenList();
+                    // 1. Determine which tree to update (Layers or Structure)
+                    TreeView targetTree = tabs.SelectedTab == tabStructure ? treeOutline : treeLayers;
+
+                    // 2. Find the node
+                    // (Assumes you have a helper or logic to find the node by Tag/Id)
+                    TreeNode? node = FindNodeByTag(targetTree.Nodes, sel);
+
+                    // 3. Select it (This triggers AfterSelect!)
+                    if (node != null)
+                    {
+                        targetTree.SelectedNode = node;
+                        //targetTree.EnsureVisible(node);
+                    }
                 }
+                else
+                {
+                    if (treeLayers.SelectedNode != null) treeLayers.SelectedNode = null;
+                    if (treeOutline.SelectedNode != null) treeOutline.SelectedNode = null;
+                }
+
+                // 4. Update Property Grid directly here (since we suppressed the Tree event)
+                UpdatePropertyGridForSelection(sel);
             }
+            finally
+            {
+                _isUpdatingSelection = false; // UNLOCK
+            }
+        }
+
+        // Helper to find node recursively (if you don't have one)
+        private TreeNode? FindNodeByTag(TreeNodeCollection nodes, Element target)
+        {
+            foreach (TreeNode n in nodes)
+            {
+                if (n.Tag == target) return n;
+                var found = FindNodeByTag(n.Nodes, target);
+                if (found != null) return found;
+            }
+            return null;
         }
 
         private void OnOverlay_TemplateChanged()
@@ -864,24 +897,25 @@ namespace PdfInspector.WinForms
             overlay.InvalidatePageCache();
         }
 
-        private void TreeLayers_AfterSelect(object sender, TreeViewEventArgs e)
+        private void TreeLayers_AfterSelect(object? sender, TreeViewEventArgs e)
         {
-            // A. Prevent re-entrancy if needed, or just check tag
+            // If this event was triggered by OnOverlay_SelectionChanged, STOP.
+            // We don't need to tell the Overlay to select it, because the Overlay 
+            // is the one that told *us* to select it!
+            if (_isUpdatingSelection) return;
+
             if (e.Node?.Tag is Element el)
             {
-                // Select in Property Grid
+                // 1. Update Property Grid
                 UpdatePropertyGridForSelection(el);
 
-                // Select in Overlay (Highlights it)
-                // Note: We use false for 'ensureActiveSection' because in Layers view 
-                // we just want to highlight, not necessarily switch editing contexts.
+                // 2. Tell Overlay to highlight (Only happens if User clicked the Tree)
                 overlay.SelectElement(el);
             }
             else if (e.Node?.Tag is Element systemSection && systemSection.IsSystemContainer)
             {
-                // If a whole layer is selected, maybe show its properties?
                 props.SelectedObject = systemSection;
-                overlay.SelectElement(null); // Clear specific selection
+                overlay.SelectElement(null);
             }
         }
 

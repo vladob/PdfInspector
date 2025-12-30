@@ -498,6 +498,7 @@ namespace PdfInspector.WinForms
         {
             if (_renderer.Document == null) return null;
 
+
             screenPoint.Offset(this.Bounds.Left, this.Bounds.Top);
             // 1. Find the Page under the mouse
             // This loop is very fast (Max ~10-20 iterations even for large screens)
@@ -883,7 +884,7 @@ namespace PdfInspector.WinForms
                 }
                 else if (_mouseState == MouseState.Dragging || _mouseState == MouseState.Resizing)
                 {
-                    TemplateChanged?.Invoke();
+                    //TemplateChanged?.Invoke();
                 }
 
                 _mouseState = MouseState.Idle;
