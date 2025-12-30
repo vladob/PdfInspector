@@ -104,6 +104,19 @@ namespace PdfInspector.WinForms
             miExit = new ToolStripMenuItem("E&xit", null, (_, __) => Close());
 
             AnchorServices.GetCurrentPageItems = () => GetAllElementsOnCurrentPage();
+
+            // 1. Container (Panel1) must NOT scroll
+            split.Panel1.AutoScroll = false;
+
+            // 2. Renderer fills the static panel
+            // (It handles scrolling internally via its own scrollbars)
+            renderer.Dock = DockStyle.Fill;
+            //split.Panel1.Controls.Add(renderer);
+
+            // 3. Overlay fills the static panel (sitting on top)
+            overlay.Dock = DockStyle.Fill;
+            //split.Panel1.Controls.Add(overlay);
+            overlay.BringToFront();
         }
 
         private void CancelBackgroundWork()

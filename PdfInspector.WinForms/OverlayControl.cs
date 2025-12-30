@@ -1,4 +1,5 @@
-﻿using PdfInspector.Domain.Model;
+﻿using iText.Layout.Renderer;
+using PdfInspector.Domain.Model;
 using PdfiumViewer;
 using System;
 using System.Data;
@@ -70,13 +71,21 @@ namespace PdfInspector.WinForms
         {
             _renderer = renderer;
 
+            SetStyle(ControlStyles.SupportsTransparentBackColor, true);
+            SetStyle(ControlStyles.Opaque, false);
+            SetStyle(ControlStyles.UserPaint, true);
+            SetStyle(ControlStyles.AllPaintingInWmPaint, true);
+            SetStyle(ControlStyles.OptimizedDoubleBuffer, true);
+            BackColor = Color.Transparent;
+
             // Standard double-buffering for flicker-free drawing
+/*            
             SetStyle(ControlStyles.AllPaintingInWmPaint |
                      ControlStyles.OptimizedDoubleBuffer |
                      ControlStyles.UserPaint |
                      ControlStyles.SupportsTransparentBackColor, true);
             BackColor = Color.Transparent;
-
+*/
             // Bind to Renderer events to stay in sync
             /*
                         _renderer.Resize += Renderer_OnResize;
@@ -87,7 +96,23 @@ namespace PdfInspector.WinForms
             _renderer.DisplayRectangleChanged += (s, e) => UpdateCacheAndRedraw();
             _renderer.ZoomChanged += (s, e) => UpdateCacheAndRedraw();
             _renderer.Scroll += (s, e) => UpdateCacheAndRedraw();
-            _renderer.Resize += (s, e) => UpdateCacheAndRedraw();
+            _renderer.Resize += (s, e) => OnResize();
+        }
+
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                CreateParams cp = base.CreateParams;
+                cp.ExStyle |= 0x20; // WS_EX_TRANSPARENT
+                return cp;
+            }
+        }
+
+        public void OnResize()
+        {
+            this.Bounds = _renderer.ClientRectangle;
+            UpdateCacheAndRedraw();
         }
 
         public void SetTemplate(PdfTemplate template)
@@ -496,6 +521,7 @@ namespace PdfInspector.WinForms
 
         private Element? GetElementAtScreenPoint(Point screenPoint)
         {
+            /*
             if (_renderer.Document == null) return null;
 
 
@@ -516,6 +542,27 @@ namespace PdfInspector.WinForms
                     break;
                 }
             }
+
+            */
+
+            if (_renderer.Document == null) return null;
+            int pageIdx = -1;
+            Rectangle pageScreenRect = Rectangle.Empty;
+
+            // 1. Check against Cached Visible Pages
+            // Since _visiblePageBounds are calculated using BoundsFromPdf,
+            // they are ALREADY in "Viewport Coordinates".
+            // No translation/offset is needed.
+            foreach (var kvp in _visiblePageBounds)
+            {
+                if (kvp.Value.Contains(screenPoint))
+                {
+                    pageIdx = kvp.Key;
+                    pageScreenRect = kvp.Value;
+                    break;
+                }
+            }
+
 
             // If mouse is in the gray gap, return nothing
             if (pageIdx == -1) return null;
@@ -547,6 +594,8 @@ namespace PdfInspector.WinForms
                     mousePdfY >= el.Bottom
                 );
         }
+
+
 
         private PointF CalculatePdfDelta(Point startScreen, Point currentScreen)
         {
