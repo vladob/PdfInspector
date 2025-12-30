@@ -403,6 +403,7 @@ namespace PdfInspector.WinForms
 
         private void SetCursorForPoint(Point pt)
         {
+
             Element? el = GetElementAtScreenPoint(pt);
             if (el != null)
             {
@@ -497,6 +498,7 @@ namespace PdfInspector.WinForms
         {
             if (_renderer.Document == null) return null;
 
+            screenPoint.Offset(this.Bounds.Left, this.Bounds.Top);
             // 1. Find the Page under the mouse
             // This loop is very fast (Max ~10-20 iterations even for large screens)
             int pageIdx = -1;
@@ -597,6 +599,11 @@ namespace PdfInspector.WinForms
 
         public void SelectElement(Element? el)
         {
+            SelectElement(el, false);
+        }
+
+        public void SelectElement(Element? el, bool triggerEvent)
+        {
             _selectionIds.Clear();
             if (el != null)
             {
@@ -620,7 +627,8 @@ namespace PdfInspector.WinForms
                 // Optional: Keep active section to allow drawing multiple items in it.
                 ActiveSectionId = null; 
             }
-
+            if (triggerEvent)
+                SelectionChanged?.Invoke(el);
             Invalidate();
         }
 
@@ -807,7 +815,7 @@ namespace PdfInspector.WinForms
                     // Standard click: Select only this one
                     if (!_selectionIds.Contains(clickedElement.Id))
                     {
-                        SelectElement(clickedElement);
+                        SelectElement(clickedElement, true);
                     }
                 }
 

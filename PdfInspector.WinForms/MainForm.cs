@@ -23,6 +23,7 @@ namespace PdfInspector.WinForms
         private int lastselectedChiledrenIndex = -1;
 
         private CancellationTokenSource? _backgroundCts;
+        private bool _isUpdatingSelection = false;
 
         public enum ShapeVisibility
         {
